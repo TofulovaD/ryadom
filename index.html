@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f6f1">
+  <meta name="description" content="Личный календарь и дневник беременности.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Рядом">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Рядом · Дневник беременности</title>
+</head>
+<body>
+  <a class="skip" href="#content">К содержанию</a>
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="brand" href="#home"><img src="./icons/icon.svg" alt="" width="43" height="43"><span>Рядом<small>Дневник беременности</small></span></a>
+      <nav id="navigation" aria-label="Основное меню"></nav>
+      <button id="install" class="install" type="button">Добавить на iPhone</button>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><a class="mobile-brand brand" href="#home"><img src="./icons/icon.svg" alt="" width="35" height="35">Рядом</a><span id="today"></span><a id="settings-link" class="icon-button" href="#settings" aria-label="Настройки"></a></header>
+      <main id="content" tabindex="-1"><noscript>Для работы дневника включите JavaScript.</noscript></main>
+      <p class="status" id="status" role="status" hidden></p>
+    </div>
+  </div>
+  <dialog id="install-dialog">
+    <form method="dialog"><button class="icon-button close" aria-label="Закрыть">×</button></form>
+    <h2>Добавить «Рядом» на iPhone</h2>
+    <ol><li>Откройте приложение в Safari по HTTPS.</li><li>Нажмите «Поделиться» и «На экран „Домой“».</li><li>Включите «Открывать как веб-приложение» и нажмите «Добавить».</li></ol>
+    <p>Откройте «Рядом» с новой иконки. Если записи уже внесены в Safari, перенесите их через резервную копию в настройках.</p>
+  </dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
