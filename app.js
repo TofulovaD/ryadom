@@ -4,7 +4,7 @@ import { getWeekNotes, guideSource } from './weeks.mjs';
 import { babyCard, openPortrait } from './baby.mjs';
 import { showWelcome } from './welcome.mjs';
 import { birthPlanFields, bindExtra, createExtraState, extraLimits, hospitalBagGroups, isJournalPhotoSource, renderExtra } from './extras.mjs';
-import { appName, getLanguage, getLocale, hasLanguage, languages, setLanguage, t } from './i18n.mjs';
+import { appName, getLanguage, getLocale, languages, setLanguage, t } from './i18n.mjs';
 
 const formatDate = (date, options) => localizedDate(date, options, getLocale());
 
@@ -153,7 +153,7 @@ function settings() {
   return pageTitle(t('Настройки'), t('Срок беременности и ваши данные.')) + `
     <div class="settings-grid">
       <section class="panel">
-        <h2>${t('Моя беременность')}</h2>
+        <h2>${t('Моя беременность')}</h2><button class="text-btn" type="button" id="replay">${t('Пройти знакомство заново')}</button>
         <form id="profile" class="form">
           <label>${t('Как к вам обращаться')}<input name="name" maxlength="40" autocomplete="given-name" placeholder="${t('Имя, по желанию')}" value="${esc(profile?.name || '')}"></label>
           <label>${t('Способ расчёта')}<select name="method"><option value="due">${t('ПДР определил врач')}</option><option value="period"${method === 'period' ? ' selected' : ''}>${t('По последним месячным')}</option></select></label>
@@ -230,6 +230,7 @@ function bindCalendar() {
 }
 
 function bindSettings() {
+  main.querySelector('#replay').onclick = setupJournal;
   const form = main.querySelector('#profile');
   const dateInput = form.elements.date;
   const methodInput = form.elements.method;
@@ -404,33 +405,24 @@ document.addEventListener('visibilitychange', () => {
     render();
   }
 });
-function chooseLanguage() {
-  const chooser = document.querySelector('#language-dialog');
-  const options = chooser.querySelector('#language-options');
-  options.innerHTML = languages.map(([code, label]) => '<button class="button secondary" type="button" lang="' + code + '" data-language="' + code + '">' + label + '</button>').join('');
-  chooser.addEventListener('cancel', event => event.preventDefault());
-  options.addEventListener('click', event => {
-    const option = event.target.closest('[data-language]');
-    if (!option) return;
-    setLanguage(option.dataset.language);
-    chooser.close();
-  });
-  chooser.showModal();
-  return new Promise(resolve => chooser.addEventListener('close', resolve, { once: true }));
+async function setupJournal() {
+  await showWelcome(profile => {
+    const previous = state.profile;
+    state.profile = profile;
+    if (save()) {
+      week = null;
+      return true;
+    }
+    state.profile = previous;
+    return false;
+  }, state.profile);
+  render();
 }
 
 async function start() {
-  if (!hasLanguage()) await chooseLanguage();
-  if (!state.profile) {
-    await showWelcome(profile => {
-      state.profile = profile;
-      if (save()) return true;
-      state.profile = null;
-      return false;
-    });
-  }
+  if (!state.profile) await setupJournal();
+  else render();
   document.querySelector('.layout').hidden = false;
-  render();
   if (startupMessage) message(startupMessage);
 }
 start();

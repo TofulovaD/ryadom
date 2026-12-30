@@ -193,12 +193,6 @@ dialog h2 { padding-right: 28px; }
 dialog p { color: var(--muted); font-size: .9rem; }
 dialog::backdrop { background: #30243c60; }
 .close { position: absolute; top: 10px; right: 10px; font-size: 1.45rem; }
-#language-dialog { width: min(390px, 92vw); text-align: center; padding: 30px 24px; border-radius: 26px; }
-#language-dialog::backdrop, #welcome-dialog[open]::backdrop { background: linear-gradient(150deg, #f8edee, #eae3f7 70%, #f3effa); }
-.language-icon { border-radius: 20px; margin-bottom: 18px; }
-#language-title { display: grid; gap: 7px; padding: 0; }
-#language-title span + span { font-size: 1.16rem; color: var(--muted); }
-#language-options { display: grid; gap: 8px; margin-top: 20px; }
 @media (max-width: 1000px) {
   .layout { grid-template-columns: 200px minmax(0, 1fr); }
   .workspace { padding-inline: 25px; }
