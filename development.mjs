@@ -1,68 +1,5 @@
 import { guideSource } from './weeks.mjs';
 
-const milestones = [
-  {
-    week: 40,
-    en: ['Usual movements', 'The baby continues to move in their usual pattern.'],
-    ru: ['Привычный ритм шевелений', 'Малыш продолжает двигаться в своём привычном ритме.'],
-    uk: ['Звичний ритм рухів', 'Малюк і далі рухається у своєму звичному ритмі.'],
-  },
-  {
-    week: 36,
-    en: ['Getting into position', 'The baby may have moved head down into the pelvis.'],
-    ru: ['Положение малыша', 'Малыш уже мог повернуться головкой вниз и опуститься в таз.'],
-    uk: ['Положення малюка', 'Малюк уже міг повернутися голівкою донизу й опуститися в таз.'],
-  },
-  {
-    week: 32,
-    en: ['Putting on weight', 'The baby will keep gaining weight in the coming weeks.'],
-    ru: ['Набор веса', 'В ближайшие недели малыш продолжит набирать вес.'],
-    uk: ['Набір ваги', 'У найближчі тижні малюк і далі набиратиме вагу.'],
-  },
-  {
-    week: 28,
-    en: ['The heartbeat changes', 'The pace of the heartbeat changes as the baby grows.'],
-    ru: ['Ритм сердцебиения', 'Частота сердцебиения меняется по мере роста малыша.'],
-    uk: ['Ритм серцебиття', 'Частота серцебиття змінюється в міру росту малюка.'],
-  },
-  {
-    week: 24,
-    en: ['More balanced proportions', 'The baby’s body has a more proportionate shape.'],
-    ru: ['Пропорции тела', 'Тело малыша становится более пропорциональным.'],
-    uk: ['Пропорції тіла', 'Тіло малюка стає пропорційнішим.'],
-  },
-  {
-    week: 20,
-    en: ['Practising the sucking reflex', 'The baby may suck a thumb as the sucking reflex develops.'],
-    ru: ['Сосательный рефлекс', 'Малыш может сосать большой палец, пока развивается сосательный рефлекс.'],
-    uk: ['Смоктальний рефлекс', 'Малюк може смоктати великий палець, поки розвивається смоктальний рефлекс.'],
-  },
-  {
-    week: 16,
-    en: ['Tiny fists', 'As the nervous system develops, the baby can move their arms and legs and curl their hands into fists.'],
-    ru: ['Маленькие кулачки', 'По мере развития нервной системы малыш двигает руками и ногами и может сжимать кулачки.'],
-    uk: ['Маленькі кулачки', 'З розвитком нервової системи малюк рухає руками й ногами та може стискати кулачки.'],
-  },
-  {
-    week: 12,
-    en: ['Bones begin to harden', 'The skeleton is becoming firmer as bone forms.'],
-    ru: ['Кости начинают твердеть', 'Скелет становится плотнее по мере формирования костей.'],
-    uk: ['Кістки починають тверднути', 'Скелет стає міцнішим у міру формування кісток.'],
-  },
-  {
-    week: 8,
-    en: ['Arms and legs grow', 'The arms and legs are growing longer.'],
-    ru: ['Растут руки и ноги', 'Руки и ноги становятся длиннее.'],
-    uk: ['Ростуть руки й ноги', 'Руки й ноги стають довшими.'],
-  },
-  {
-    week: 4,
-    en: ['Early embryo', 'Fluid in the amniotic sac surrounds the growing embryo.'],
-    ru: ['Первые недели эмбриона', 'Растущий эмбрион окружён жидкостью внутри плодного мешка.'],
-    uk: ['Перші тижні ембріона', 'Ембріон росте всередині плодового мішка, оточений рідиною.'],
-  },
-];
-
 const comparisons = {
   4: [2, '', '🌱', 'Poppy seed', 'Маковое зёрнышко', 'Макова зернина'],
   5: [2, '', '🌱', 'Sesame seed', 'Кунжутное семечко', 'Кунжутна зернина'],
@@ -198,7 +135,7 @@ export function getMilestone(selectedWeek, language) {
   if (!Number.isFinite(selectedWeek) || selectedWeek < 4) return null;
 
   const week = Math.min(40, Math.floor(selectedWeek));
-  const milestone = milestones.find(({ week }) => week <= selectedWeek);
+  const tipWeek = week - week % 4;
   const words = locales[language];
   const [millimetres, measure, emoji, ...names] = comparisons[week];
   const comparison = names[words.comparisonIndex];
@@ -207,9 +144,8 @@ export function getMilestone(selectedWeek, language) {
   const unit = shortLength ? words.mm : words.cm;
   const measurement = measure ? ` · ${words[measure]}` : '';
   const length = `${words.about} ${size.toLocaleString(words.locale)} ${unit}${measurement}`;
-  const [title, description] = milestone.week === week ? milestone[language] : [comparison, ''];
-  const tip = tips[milestone.week][words.comparisonIndex];
+  const tip = tips[tipWeek][words.comparisonIndex];
   const source = getWeekSource(week);
-  const tipSource = getWeekSource(milestone.week);
-  return { week, title, description, source, emoji, comparison, length, tip, tipSource };
+  const tipSource = getWeekSource(tipWeek);
+  return { week, source, emoji, comparison, length, tip, tipSource };
 }

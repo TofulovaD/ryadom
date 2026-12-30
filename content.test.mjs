@@ -5,6 +5,10 @@ import { getWeekNotes } from './weeks.mjs';
 import { getMother } from './mother.mjs';
 import { getGrowth } from './growth.mjs';
 import { babyCard } from './baby.mjs';
+import { early } from './early.mjs';
+import { middle } from './middle.mjs';
+import { late } from './late.mjs';
+import { escapeHTML } from './core.mjs';
 import { getLanguage, getLocale, hasLanguage, languages, setLanguage, t } from './i18n.mjs';
 
 test('switches language and interpolates localized labels', () => {
@@ -48,6 +52,23 @@ test('matches the selected week across growth, maternal changes and illustration
       const growth = getGrowth(week, language);
       assert.equal(/\d/.test(growth.weight), week >= 8);
       if (week >= 41) assert.ok(card.includes(growth.length));
+    }
+  }
+});
+
+test('all illustrated weeks have sourced development and activity notes alongside maternal changes', () => {
+  const stories = { ...early, ...middle, ...late };
+  assert.equal(Object.keys(stories).length, 40);
+  for (const [language] of languages) {
+    setLanguage(language);
+    for (let week = 3; week <= 42; week++) {
+      const story = stories[week];
+      assert.match(story.source, /^https:\/\//);
+      assert.equal(story[language].length, 2);
+      const card = babyCard(week);
+      for (const text of [...story[language], getMother(week, language).text]) {
+        assert.ok(text.trim().length > 8 && card.includes(escapeHTML(text)), language + ' ' + week);
+      }
     }
   }
 });

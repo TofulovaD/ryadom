@@ -3,6 +3,11 @@ import { getMother } from './mother.mjs';
 import { getGrowth } from './growth.mjs';
 import { getLanguage, t } from './i18n.mjs';
 import { escapeHTML as esc } from './core.mjs';
+import { early } from './early.mjs';
+import { middle } from './middle.mjs';
+import { late } from './late.mjs';
+
+const weeklyStories = { ...early, ...middle, ...late };
 
 function source(url, label) {
   return url ? `<a class="source" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t(label)} ↗</a>` : '';
@@ -10,6 +15,22 @@ function source(url, label) {
 
 function measurement(label, value) {
   return `<div><dt>${t(label)}</dt><dd>${esc(value)}</dd></div>`;
+}
+
+function weekStory(week, mother) {
+  const story = weeklyStories[week];
+  const sections = [];
+  if (story) {
+    const [development, ability] = story[getLanguage()];
+    sections.push(['Что развивается', development], [week < 10 ? 'Что уже происходит' : 'Что уже умеет малыш', ability]);
+  }
+  sections.push(['Что происходит с мамой', mother.text]);
+  return `<div class="week-story" data-story-week="${week}">
+    ${sections.map(([label, text], index) => `<section class="${index === sections.length - 1 ? 'mother' : 'baby-change'}">
+      <h2>${t(label)}</h2><p>${esc(text)}</p>
+    </section>`).join('')}
+    <div class="development-sources">${source(story?.source, 'Развитие малыша')}${source(story?.movementSource, 'Шевеления')}${source(mother.source, 'Самочувствие')}</div>
+  </div>`;
 }
 
 export function babyCard(number, summary = '') {
@@ -32,10 +53,7 @@ export function babyCard(number, summary = '') {
   const sources = [
     source(growth.lengthSource || milestone?.source, 'Длина'),
     number >= 3 ? source(growth.source, 'Вес') : '',
-    source(mother.source, 'Самочувствие'),
   ].join('');
-  const detail = milestone?.week === number && milestone.description
-    ? `<p class="baby-detail">${esc(milestone.description)}</p>` : '';
   const tip = milestone?.week === number
     ? `<div class="development-tip"><strong>${t('Совет на этот срок')}</strong><p>${esc(milestone.tip)}</p>${source(milestone.tipSource, 'Совет')}</div>` : '';
   if (summary) {
@@ -56,9 +74,8 @@ export function babyCard(number, summary = '') {
       <span class="overline">${t('Неделя {week} · ориентировочно', {week:number})}</span>
       ${early}${comparison}${measures}
     </div></div>
-    ${detail}
-    <div class="mother"><h2>${t('Что происходит с мамой')}</h2><p>${esc(mother.text)}</p></div>
-    <div class="development-sources">${sources}</div>${tip}
+    <div class="development-sources">${sources}</div>
+    ${weekStory(number, mother)}${tip}
   </section>`;
 }
 
@@ -75,6 +92,7 @@ export function openPortrait(button) {
   dialog.className = 'portrait';
   dialog.setAttribute('aria-label', t('Развитие малыша'));
   dialog.innerHTML = `<header><strong>${t('Развитие малыша')}</strong><button class="icon-button" autofocus aria-label="${t('Закрыть')}">×</button></header>
+    <div class="portrait-scroll">
     <div class="portrait-frame" tabindex="0"><img draggable="false" alt=""></div>
     <div class="stage-bar">
       <button class="icon-button" aria-label="${t('Предыдущая неделя')}">‹</button>
@@ -82,9 +100,13 @@ export function openPortrait(button) {
       <button class="icon-button" aria-label="${t('Следующая неделя')}">›</button>
     </div>
     <input type="range" min="3" max="42" aria-label="${t('Выбрать неделю')}">
+    <article class="portrait-story"></article>
+    </div>
     <footer><button class="play-growth">${t('Смотреть рост')}</button><button class="icon-button" aria-label="${t('Уменьшить')}">−</button>
     <output>100%</output><button class="icon-button" aria-label="${t('Увеличить')}">＋</button></footer>`;
   const frame = dialog.querySelector('.portrait-frame');
+  const scroll = dialog.querySelector('.portrait-scroll');
+  const story = dialog.querySelector('.portrait-story');
   const [close, prev, next, play, minus, plus] = dialog.querySelectorAll('button');
   const slider = dialog.querySelector('input');
   const image = frame.firstElementChild;
@@ -134,6 +156,8 @@ export function openPortrait(button) {
     image.src = './baby/' + week + '.webp';
     dialog.querySelector('.stage-bar strong').textContent = t('Неделя {week}', {week});
     dialog.querySelector('.stage-bar small').textContent = [length?.split(' · ')[0], week >= 8 ? growth.weight : ''].filter(Boolean).join(' · ') || t('Иллюстрация без масштаба');
+    story.innerHTML = weekStory(week, getMother(week, language));
+    scroll.scrollTop = 0;
     slider.value = week;
     prev.disabled = week === 3;
     next.disabled = week === 42;
@@ -148,11 +172,12 @@ export function openPortrait(button) {
     showWeek(week + (event.key === 'ArrowLeft' ? -1 : 1));
   };
   let start;
-  frame.addEventListener('touchstart', event => {
-    start = scale === 1 && event.touches.length === 1 ? event.touches[0] : null;
+  scroll.addEventListener('touchstart', event => {
+    const control = event.target.closest('input,button,a,.magnified');
+    start = !control && event.touches.length === 1 ? event.touches[0] : null;
   }, {passive:true});
-  frame.addEventListener('touchcancel', () => { start = null; });
-  frame.addEventListener('touchend', event => {
+  scroll.addEventListener('touchcancel', () => { start = null; });
+  scroll.addEventListener('touchend', event => {
     if (!start) return;
     const end = event.changedTouches[0];
     const dx = end.clientX - start.clientX;
