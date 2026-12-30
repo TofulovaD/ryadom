@@ -21,8 +21,10 @@ export function babyCard(number, compact = false) {
   const comparison = milestone?.week === number
     ? `<div class="fruit-caption"><span aria-hidden="true">${milestone.emoji}</span> ${esc(milestone.comparison)}</div>`
     : '';
+  const stage = Math.min(number, 38);
+  const caption = stage === 38 ? t('38–42 недели · без масштаба') : t('Иллюстрация без масштаба');
   const image = number >= 3
-    ? `<figure class="baby-art"><img width="400" height="400" src="./baby/${number}.webp" alt="${t('Иллюстрация развития на сроке {week} нед.', {week:number})}"><figcaption>${t('Иллюстрация без масштаба')}</figcaption></figure>`
+    ? `<figure class="baby-art"><img width="400" height="400" src="./baby/${stage}.webp" alt="${t('Иллюстрация развития на сроке {week} нед.', {week:stage === 38 ? '38–42' : stage})}"><figcaption>${caption}</figcaption></figure>`
     : '';
   const early = number < 3 ? `<p>${t('Срок отсчитывают от первого дня последних месячных. Первые две недели обычно приходятся на время до зачатия.')}</p>` : '';
   const measures = number >= 3 ? `<dl class="baby-stats comparison">

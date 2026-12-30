@@ -12,11 +12,12 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./welcome.css">
   <title>Рядом · Дневник беременности</title>
 </head>
 <body>
   <a class="skip" href="#content">К содержанию</a>
-  <div class="layout">
+  <div class="layout" hidden>
     <aside class="sidebar">
       <a class="brand" href="#home"><img src="./icons/icon.svg" alt="" width="43" height="43"><span><span id="brand-name">Рядом</span><small>Дневник беременности</small></span></a>
       <nav id="navigation" aria-label="Основное меню"></nav>
@@ -30,6 +31,7 @@
   </div>
   <dialog id="install-dialog"></dialog>
   <dialog id="language-dialog" aria-labelledby="language-title">
+    <img class="language-icon" src="./icons/apple-touch-icon.png" width="70" height="70" alt="Рядом">
     <h2 id="language-title"><span lang="en">Choose your language</span><span lang="ru">Выберите язык</span><span lang="uk">Оберіть мову</span></h2>
     <div id="language-options"></div>
   </dialog>

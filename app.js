@@ -1,7 +1,8 @@
 import { dayNumber, todayISO, addDays, formatDate as localizedDate, dueFromPeriod, pregnancyAt, escapeHTML as esc, calendarMonth, shiftMonth } from './core.mjs';
 import { renderFeature, bindFeature, createFeatureState } from './features.js';
 import { getWeekNotes, guideSource } from './weeks.mjs';
-import { getMilestone } from './development.mjs';
+import { babyCard } from './baby.mjs';
+import { showWelcome } from './welcome.mjs';
 import { birthPlanFields, bindExtra, createExtraState, extraLimits, hospitalBagGroups, isJournalPhotoSource, renderExtra } from './extras.mjs';
 import { appName, getLanguage, getLocale, hasLanguage, languages, setLanguage, t } from './i18n.mjs';
 
@@ -92,13 +93,13 @@ function home() {
   const term = profile && pregnancyAt(profile.dueDate, today);
   const upcoming = state.appointments.filter(item => item.date >= today).sort(appointmentOrder)[0];
   const greeting = profile?.name ? t('Привет, {name}!', { name: esc(profile.name) }) : t('Ваше пространство ожидания');
-  const milestone = term && getMilestone(term.weeks, getLanguage());
+  const showBaby = term && term.weeks >= 0 && term.weeks <= 42;
   const detail = term
     ? '<div class="hero-term"><strong>' + term.weeks + '</strong> ' + t('нед.') + ' <strong>' + term.days + '</strong> ' + t('дн.') + '</div><div class="progress" role="progressbar" aria-label="' + t('Срок до ПДР') + '" aria-valuenow="' + Math.round(term.progress * 100) + '"><i style="width:' + term.progress * 100 + '%"></i></div><p>' + t(term.remaining > 0 ? 'До ПДР · {days} дн.' : term.remaining === 0 ? 'ПДР сегодня' : 'После ПДР · {days} дн.', { days: Math.abs(term.remaining) }) + '</p><a class="button" href="#weeks">' + t('По неделям') + ' ' + icon('arrow') + '</a>'
     : '<h2>' + t('Маленькие шаги к большой встрече') + '</h2><p>' + t('Укажите предполагаемую дату родов или дату последних месячных, чтобы видеть свой срок.') + '</p><a class="button" href="#settings">' + t('Указать срок') + ' ' + icon('arrow') + '</a>';
   return pageTitle(greeting, term ? t('{number}-й триместр · ПДР {date}', { number: term.trimester, date: formatDate(profile.dueDate, { day: 'numeric', month: 'long' }) }) : t('Календарь, заметки и подготовка к рождению.')) +
     '<section class="hero"><div class="hero-copy">' + detail + '</div><img src="./hero.webp" alt="" width="420" height="490" fetchpriority="high"></section>' +
-    (milestone ? '<div class="section-head"><h2>' + t('Развитие малыша') + '</h2><a href="#weeks">' + t('По неделям') + ' ' + icon('arrow') + '</a></div>' + developmentCard(milestone, true) : '') +
+    (showBaby ? '<div class="section-head"><h2>' + t('Развитие малыша') + '</h2><a href="#weeks">' + t('По неделям') + ' ' + icon('arrow') + '</a></div>' + babyCard(term.weeks, true) : '') +
     '<div class="section-head"><h2>' + t('Быстрые действия') + '</h2></div><div class="tool-grid">' +
     toolCard('diary', 'Запись в дневник', 'Самочувствие и заметки', 'book') +
     toolCard(...tools[1]) + toolCard(...tools[2]) + '</div>' +
@@ -137,24 +138,13 @@ function weeks() {
   const current = term ? Math.min(42, Math.max(0, term.weeks)) : null;
   const number = week ?? current ?? 0;
   const note = weekNotes[number];
-  const milestone = getMilestone(number, getLanguage());
-  return pageTitle(t('По неделям'), t('Идеи для заметок и вопросы для подготовки.')) +
+
+  return pageTitle(t('По неделям')) +
     '<section class="panel week"><div class="calendar-head"><button class="icon-button" type="button" data-week="' + (number - 1) + '" aria-label="' + t('Предыдущая неделя') + '"' + (number === 0 ? ' disabled' : '') + '>' + icon('back') + '</button><label class="sr-only" for="week-select">' + t('Выбрать неделю') + '</label><select id="week-select">' +
     weekNotes.map((_, n) => '<option value="' + n + '"' + (n === number ? ' selected' : '') + '>' + n + ' ' + t('полн. нед.') + (n === current ? t(' · сейчас') : '') + '</option>').join('') +
     '</select><button class="icon-button" type="button" data-week="' + (number + 1) + '" aria-label="' + t('Следующая неделя') + '"' + (number === 42 ? ' disabled' : '') + '>' + icon('next') + '</button></div></section>' +
-    (milestone ? developmentCard(milestone) : '') +
+    babyCard(number) +
     '<section class="panel week"><span class="overline">' + t('Подготовка и заметки') + '</span><h2>' + esc(note[0]) + '</h2><p>' + esc(note[1]) + '</p><a class="button" href="#diary">' + t('Открыть дневник') + ' ' + icon('arrow') + '</a></section><a class="source" href="' + guideSource + '" target="_blank" rel="noopener noreferrer">' + t('Развитие беременности по неделям · NHS ↗') + '</a>';
-}
-
-function developmentCard(milestone, compact = false) {
-  const heading = milestone.comparison || milestone.title;
-  const details = compact ? '' : (milestone.description ? '<p>' + esc(milestone.description) + '</p>' : '') +
-    (milestone.tip ? '<div class="development-tip"><strong>' + t('Совет на этот срок') + '</strong><p>' + esc(milestone.tip) + '</p></div>' : '') +
-    '<div class="development-sources"><a class="source" href="' + esc(milestone.source) + '" target="_blank" rel="noopener noreferrer">' + t('Размер · NHS ↗') + '</a>' +
-    (milestone.tipSource && milestone.tipSource !== milestone.source ? '<a class="source" href="' + esc(milestone.tipSource) + '" target="_blank" rel="noopener noreferrer">' + t('Совет · NHS ↗') + '</a>' : '') + '</div>';
-  return '<section class="panel development' + (compact ? ' compact' : '') + '"><span class="fruit" aria-hidden="true">' +
-    (milestone.emoji ? esc(milestone.emoji) : icon('seed')) + '</span><div><span class="overline">' + t('Неделя {week} · ориентировочно', { week: milestone.week }) + '</span><h2>' + esc(heading) + '</h2>' +
-    (milestone.length ? '<p class="comparison">' + esc(milestone.length) + '</p>' : '') + details + '</div></section>';
 }
 
 function settings() {
@@ -398,6 +388,7 @@ document.querySelector('#settings-link').innerHTML = icon('settings');
 document.querySelector('#install').onclick = showInstall;
 document.querySelector('.skip').onclick = event => { event.preventDefault(); main.focus(); };
 window.addEventListener('hashchange', () => {
+  week = null;
   render();
   window.scrollTo(0, 0);
   main.focus({ preventScroll: true });
@@ -409,8 +400,7 @@ document.addEventListener('visibilitychange', () => {
     render();
   }
 });
-render();
-if (!hasLanguage()) {
+function chooseLanguage() {
   const chooser = document.querySelector('#language-dialog');
   const options = chooser.querySelector('#language-options');
   options.innerHTML = languages.map(([code, label]) => '<button class="button secondary" type="button" lang="' + code + '" data-language="' + code + '">' + label + '</button>').join('');
@@ -418,12 +408,28 @@ if (!hasLanguage()) {
   options.addEventListener('click', event => {
     const option = event.target.closest('[data-language]');
     if (!option) return;
-    applyLanguage(option.dataset.language);
+    setLanguage(option.dataset.language);
     chooser.close();
   });
   chooser.showModal();
+  return new Promise(resolve => chooser.addEventListener('close', resolve, { once: true }));
 }
-if (startupMessage) message(startupMessage);
+
+async function start() {
+  if (!hasLanguage()) await chooseLanguage();
+  if (!state.profile) {
+    await showWelcome(profile => {
+      state.profile = profile;
+      if (save()) return true;
+      state.profile = null;
+      return false;
+    });
+  }
+  document.querySelector('.layout').hidden = false;
+  render();
+  if (startupMessage) message(startupMessage);
+}
+start();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => message('Офлайн-режим пока недоступен.'));
 }

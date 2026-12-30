@@ -44,7 +44,7 @@ test('matches the selected week across growth, maternal changes and illustration
       assert.ok(mother.text.length > 10);
       assert.match(mother.source, /^https:/);
       assert.equal(card.includes('class="baby-art"'), week >= 3);
-      if (week >= 3) assert.ok(card.includes('./baby/' + week + '.webp'));
+      if (week >= 3) assert.ok(card.includes('./baby/' + Math.min(week, 38) + '.webp'));
       const growth = getGrowth(week, language);
       assert.equal(/\d/.test(growth.weight), week >= 8);
       if (week >= 41) assert.ok(card.includes(growth.length));
