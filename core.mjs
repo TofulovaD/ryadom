@@ -15,8 +15,8 @@ export function addDays(value, days) {
   return new Date((dayNumber(value) + days) * dayMs).toISOString().slice(0, 10);
 }
 
-export function formatDate(value, options = { day: 'numeric', month: 'long', year: 'numeric' }) {
-  return new Intl.DateTimeFormat('ru-RU', { ...options, timeZone: 'UTC' }).format(dayNumber(value) * dayMs);
+export function formatDate(value, options = { day: 'numeric', month: 'long', year: 'numeric' }, locale = 'ru-RU') {
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(dayNumber(value) * dayMs);
 }
 
 export function dueFromPeriod(date, cycleLength = 28) {

@@ -1,25 +1,177 @@
-import { escapeHTML as escapeHtml, todayISO as localDateKey } from './core.mjs';
+import { dayNumber, escapeHTML as escapeHtml, todayISO as localDateKey } from './core.mjs';
+import { getLanguage, getLocale } from './i18n.mjs';
 
-const moods = ['Спокойно', 'Радостно', 'Тревожно', 'Устала', 'Грустно'];
-const symptoms = ['Тошнота', 'Усталость', 'Изжога', 'Головная боль', 'Боль в спине', 'Отёчность', 'Изменение аппетита', 'Проблемы со сном'];
+const moods = {
+  calm: 'Спокойно',
+  happy: 'Радостно',
+  anxious: 'Тревожно',
+  tired: 'Устала',
+  sad: 'Грустно',
+};
+const symptoms = {
+  nausea: 'Тошнота',
+  fatigue: 'Усталость',
+  heartburn: 'Изжога',
+  headache: 'Головная боль',
+  backache: 'Боль в спине',
+  swelling: 'Отёчность',
+  'appetite-change': 'Изменение аппетита',
+  'sleep-problems': 'Проблемы со сном',
+};
 const essentials = [
-  'Собрать документы для роддома',
-  'Уточнить список вещей в роддоме',
-  'Подготовить одежду для малыша',
-  'Собрать сумку на выписку',
-  'Подготовить место для сна малыша',
+  ['birth-documents', 'Собрать документы для роддома'],
+  ['hospital-checklist', 'Уточнить список вещей в роддоме'],
+  ['baby-clothes', 'Подготовить одежду для малыша'],
+  ['going-home-bag', 'Собрать сумку на выписку'],
+  ['baby-sleep-space', 'Подготовить место для сна малыша'],
 ];
 
-const dateFormat = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-const timeFormat = new Intl.DateTimeFormat('ru-RU', {
-  hour: 'numeric',
-  minute: '2-digit',
-});
-const weightFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+const translations = {
+  'Спокойно': ['Calm', 'Спокійно'],
+  'Радостно': ['Happy', 'Радісно'],
+  'Тревожно': ['Anxious', 'Тривожно'],
+  'Устала': ['Tired', 'Втомлена'],
+  'Грустно': ['Sad', 'Сумно'],
+  'Тошнота': ['Nausea', 'Нудота'],
+  'Усталость': ['Fatigue', 'Втома'],
+  'Изжога': ['Heartburn', 'Печія'],
+  'Головная боль': ['Headache', 'Головний біль'],
+  'Боль в спине': ['Back pain', 'Біль у спині'],
+  'Отёчность': ['Swelling', 'Набряки'],
+  'Изменение аппетита': ['Change in appetite', 'Зміна апетиту'],
+  'Проблемы со сном': ['Trouble sleeping', 'Проблеми зі сном'],
+  'Собрать документы для роддома': ['Gather documents for the hospital', 'Зібрати документи для пологового будинку'],
+  'Уточнить список вещей в роддоме': ['Check what to bring to the hospital', 'Уточнити список речей для пологового будинку'],
+  'Подготовить одежду для малыша': ['Get baby clothes ready', 'Підготувати одяг для малюка'],
+  'Собрать сумку на выписку': ['Pack a bag for going home', 'Зібрати сумку на виписку'],
+  'Подготовить место для сна малыша': ['Set up a place for the baby to sleep', 'Підготувати місце для сну малюка'],
+  'Дневник': ['Journal', 'Щоденник'],
+  'Записывайте, как проходит беременность, чтобы вернуться к этим заметкам позже.': [
+    'Write about your pregnancy so you can come back to your notes later.',
+    'Записуйте, як минає вагітність, щоб повернутися до цих нотаток пізніше.',
+  ],
+  'Новая запись': ['New entry', 'Новий запис'],
+  'Дата': ['Date', 'Дата'],
+  'Настроение': ['Mood', 'Настрій'],
+  'Не выбрано': ['Select a mood', 'Оберіть настрій'],
+  'Самочувствие': ['Symptoms', 'Самопочуття'],
+  'Вес, кг': ['Weight, kg', 'Вага, кг'],
+  'Например, 64,5': ['E.g. 64.5', 'Наприклад, 64,5'],
+  'Заметка': ['Note', 'Нотатка'],
+  'Что хочется запомнить?': ['What would you like to remember?', 'Що хочеться запам’ятати?'],
+  'Сохранить запись': ['Save entry', 'Зберегти запис'],
+  'Отмена': ['Cancel', 'Скасувати'],
+  'Записи': ['Entries', 'Записи'],
+  'Вес: {weight} кг': ['Weight: {weight} kg', 'Вага: {weight} кг'],
+  'Изменить': ['Edit', 'Редагувати'],
+  'Удалить': ['Delete', 'Видалити'],
+  'Удалить запись': ['Delete entry', 'Видалити запис'],
+  'Здесь появятся записи о вашем самочувствии.': ['Your journal entries will appear here.', 'Тут з’являться записи про ваше самопочуття.'],
+  'Отметьте самочувствие, добавьте вес или напишите заметку.': [
+    'Choose a mood or symptom, enter your weight, or write a note.',
+    'Оберіть настрій чи симптом, введіть вагу або напишіть нотатку.',
+  ],
+  'Изменить запись': ['Edit entry', 'Редагувати запис'],
+  'График веса': ['Weight chart', 'Графік ваги'],
+  'Просматривайте изменения веса по записям в дневнике.': ['Review weight changes from your journal entries.', 'Переглядайте зміни ваги за записами в щоденнику.'],
+  'Добавить вес в дневнике': ['Log weight in the journal', 'Записати вагу в щоденнику'],
+  'Добавьте вес в запись дневника, чтобы построить график.': ['Add your weight to a journal entry to start the chart.', 'Додайте вагу до запису в щоденнику, щоб побудувати графік.'],
+  'Вес в килограммах по датам записей': ['Weight in kilograms by entry date', 'Вага в кілограмах за датами записів'],
+  'История веса': ['Weight history', 'Історія ваги'],
+  '{weight} кг': ['{weight} kg', '{weight} кг'],
+  'Шевеления': ['Baby movements', 'Рухи малюка'],
+  'Начните отсчёт и нажимайте кнопку каждый раз, когда хотите отметить движение.': [
+    'Start a session and tap the button each time you want to log a movement.',
+    'Почніть підрахунок і натискайте кнопку щоразу, коли хочете відмітити рух.',
+  ],
+  'Движений за сеанс': ['Movements this session', 'Рухів за сеанс'],
+  'Отметить движение': ['Log a movement', 'Відмітити рух'],
+  'Завершить': ['Finish', 'Завершити'],
+  'Начать отсчёт': ['Start counting', 'Почати підрахунок'],
+  'Если малыш шевелится реже обычного, перестал шевелиться или характер движений изменился, сразу свяжитесь с врачом или роддомом. Не ждите окончания подсчёта.': [
+    'If your baby is moving less than usual, has stopped moving, or their movement pattern has changed, contact your clinician or maternity unit right away. Do not wait to finish counting.',
+    'Якщо малюк рухається рідше, ніж зазвичай, перестав рухатися або характер рухів змінився, одразу зв’яжіться з лікарем або пологовим відділенням. Не чекайте завершення підрахунку.',
+  ],
+  'Источник · NHS': ['Source · NHS', 'Джерело · NHS'],
+  'История шевелений': ['Movement history', 'Історія рухів'],
+  'Движений: {count} · Время: {time}': ['Movements: {count} · Time: {time}', 'Рухів: {count} · Час: {time}'],
+  'Удалить сеанс подсчёта': ['Delete counting session', 'Видалити сеанс підрахунку'],
+  'Завершённые сеансы сохранятся здесь.': ['Finished sessions will appear here.', 'Тут зберігатимуться завершені сеанси.'],
+  'Таймер схваток': ['Contraction timer', 'Таймер перейм'],
+  'Отметьте начало и конец каждой схватки. Интервал считается от начала предыдущей до начала следующей.': [
+    'Log the start and end of each contraction. The interval runs from the start of one contraction to the start of the next.',
+    'Відмічайте початок і кінець кожної перейми. Інтервал рахується від початку однієї перейми до початку наступної.',
+  ],
+  'Готов к отсчёту': ['Ready to time', 'Готовий до відліку'],
+  'Идёт отсчёт': ['Timer running', 'Триває відлік'],
+  'Начало схватки': ['Start contraction', 'Початок перейми'],
+  'Конец схватки': ['End contraction', 'Кінець перейми'],
+  'Если думаете, что начались роды, свяжитесь с врачом или роддомом.': [
+    'If you think labour has started, contact your clinician or maternity unit.',
+    'Якщо гадаєте, що пологи почалися, зв’яжіться з лікарем або пологовим відділенням.',
+  ],
+  'История схваток': ['Contraction history', 'Історія перейм'],
+  'Длительность: {time}': ['Duration: {time}', 'Тривалість: {time}'],
+  'Интервал: {time}': ['Interval: {time}', 'Інтервал: {time}'],
+  'Удалить запись о схватке': ['Delete contraction record', 'Видалити запис про перейму'],
+  'Здесь будут длительность и время начала каждой записи.': [
+    'Each record will show when the contraction started and how long it lasted.',
+    'Тут з’являться час початку та тривалість кожної перейми.',
+  ],
+  'Список дел': ['Checklist', 'Список справ'],
+  'Подготовьте всё нужное к встрече с малышом.': ['Get everything ready for your baby’s arrival.', 'Підготуйте все необхідне до зустрічі з малюком.'],
+  'Подготовка': ['Getting ready', 'Підготовка'],
+  'Готово {done} из {total}': ['{done} of {total} done', 'Виконано {done} із {total}'],
+  'Выполнено дел': ['Tasks completed', 'Виконані справи'],
+  'Изменить дело': ['Edit task', 'Редагувати справу'],
+  'Удалить дело': ['Delete task', 'Видалити справу'],
+  'Новое дело': ['New task', 'Нова справа'],
+  'Например, выбрать коляску': ['E.g. choose a stroller', 'Наприклад, вибрати візочок'],
+  'Добавить': ['Add', 'Додати'],
+  'Введите название дела.': ['Enter a name for the task.', 'Введіть назву справи.'],
+  'Название дела': ['Task name', 'Назва справи'],
+  'Сохранить': ['Save', 'Зберегти'],
+};
+
+function ft(source, values = {}) {
+  const index = { en: 0, uk: 1 }[getLanguage()];
+  const translation = translations[source]?.[index] ?? source;
+  return translation.replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match);
+}
+
+function optionId(options, value) {
+  return Object.entries(options).find(([id, label]) => id === value || label === value)?.[0] ?? value;
+}
+
+function optionLabel(options, value) {
+  const label = options[optionId(options, value)];
+  return typeof label === 'string' ? ft(label) : value;
+}
+
+function starterLabel({ id, title }) {
+  const preset = essentials[id];
+  if (preset && (title === preset[0] || title === preset[1])) return preset[1];
+  return undefined;
+}
+
+function checklistTitle(item) {
+  const label = starterLabel(item);
+  return label ? ft(label) : item.title;
+}
+
+const formatters = new Map();
+function localeFormats() {
+  const locale = getLocale();
+  if (!formatters.has(locale)) {
+    formatters.set(locale, {
+      date: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }),
+      shortDate: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }),
+      time: new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }),
+      weight: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
+    });
+  }
+  return formatters.get(locale);
+}
 
 export function createFeatureState() {
   return {
@@ -28,7 +180,7 @@ export function createFeatureState() {
     kickHistory: [],
     contractionStart: null,
     contractionHistory: [],
-    checklist: essentials.map((title, index) => ({ id: String(index), title, done: false })),
+    checklist: essentials.map(([title], index) => ({ id: String(index), title, done: false })),
   };
 }
 
@@ -47,14 +199,19 @@ function elapsed(milliseconds) {
 }
 
 function timestamp(value) {
-  return `${dateFormat.format(value)} · ${timeFormat.format(value)}`;
+  const { date, time } = localeFormats();
+  return `${date.format(value)} · ${time.format(value)}`;
+}
+
+function dateValue(value) {
+  return new Date(`${value}T12:00:00`);
 }
 
 function page(title, description, body) {
-  return `<section class="feature-page" aria-label="${title}">
+  return `<section class="feature-page" aria-label="${escapeHtml(ft(title))}">
     <header class="feature-heading">
-      <h1>${title}</h1>
-      <p class="feature-copy">${description}</p>
+      <h1>${ft(title)}</h1>
+      <p class="feature-copy">${ft(description)}</p>
     </header>
     ${body}
   </section>`;
@@ -62,79 +219,186 @@ function page(title, description, body) {
 
 function history(title, items, empty) {
   return `<section class="feature-card">
-    <h2>${title}</h2>
-    ${items.length ? `<ul class="feature-list">${items.join('')}</ul>` : `<p class="feature-empty">${empty}</p>`}
+    <h2>${ft(title)}</h2>
+    ${items.length ? `<ul class="feature-list">${items.join('')}</ul>` : `<p class="feature-empty">${ft(empty)}</p>`}
   </section>`;
 }
 
 function deleteButton(id, label) {
-  return `<button class="feature-btn feature-btn--secondary" type="button" data-delete="${escapeHtml(id)}" aria-label="${label}">Удалить</button>`;
+  return `<button class="feature-btn feature-btn--secondary" type="button" data-delete="${escapeHtml(id)}" aria-label="${ft(label)}">${ft('Удалить')}</button>`;
 }
 
 function advice(message, url) {
   return `<aside class="feature-card feature-advice">
-    <p>${message}</p>
-    <a href="${url}" target="_blank" rel="noopener noreferrer">Источник · NHS</a>
+    <p>${ft(message)}</p>
+    <a href="${url}" target="_blank" rel="noopener noreferrer">${ft('Источник · NHS')}</a>
   </aside>`;
 }
 
 function diaryPage({ diary }) {
   const today = localDateKey();
+  const { date, weight } = localeFormats();
   const entries = [...diary].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   return page('Дневник', 'Записывайте, как проходит беременность, чтобы вернуться к этим заметкам позже.', `
+    <a class="feature-btn feature-btn--secondary" href="#weight">${ft('График веса')}</a>
     <form class="feature-card feature-form" data-diary>
-      <h2 data-diary-title>Новая запись</h2>
+      <h2 data-diary-title>${ft('Новая запись')}</h2>
       <input type="hidden" name="entryId">
-      <label class="feature-field">Дата
+      <label class="feature-field">${ft('Дата')}
         <input type="date" name="date" value="${today}" max="${today}" required>
       </label>
-      <label class="feature-field">Настроение
+      <label class="feature-field">${ft('Настроение')}
         <select name="mood">
-          <option value="">Не выбрано</option>
-          ${moods.map((mood) => `<option value="${mood}">${mood}</option>`).join('')}
+          <option value="">${ft('Не выбрано')}</option>
+          ${Object.entries(moods).map(([id, mood]) => `<option value="${id}">${ft(mood)}</option>`).join('')}
         </select>
       </label>
       <fieldset class="feature-symptoms">
-        <legend>Самочувствие</legend>
-        ${symptoms.map((symptom) => `<label class="feature-chip"><input type="checkbox" name="symptoms" value="${symptom}"><span>${symptom}</span></label>`).join('')}
+        <legend>${ft('Самочувствие')}</legend>
+        ${Object.entries(symptoms).map(([id, symptom]) => `<label class="feature-chip"><input type="checkbox" name="symptoms" value="${id}"><span>${ft(symptom)}</span></label>`).join('')}
       </fieldset>
-      <label class="feature-field">Вес, кг
-        <input type="number" name="weight" inputmode="decimal" min="0.01" step="0.01" placeholder="Например, 64,5">
+      <label class="feature-field">${ft('Вес, кг')}
+        <input type="number" name="weight" inputmode="decimal" min="0.01" step="0.01" placeholder="${ft('Например, 64,5')}">
       </label>
-      <label class="feature-field">Заметка
-        <textarea name="note" rows="3" maxlength="2000" placeholder="Что хочется запомнить?"></textarea>
+      <label class="feature-field">${ft('Заметка')}
+        <textarea name="note" rows="3" maxlength="2000" placeholder="${ft('Что хочется запомнить?')}"></textarea>
       </label>
       <p class="feature-feedback" data-diary-feedback role="status" hidden></p>
       <div class="feature-row">
-        <button class="feature-btn" type="submit">Сохранить запись</button>
-        <button class="feature-btn feature-btn--secondary" type="button" data-diary-cancel hidden>Отмена</button>
+        <button class="feature-btn" type="submit">${ft('Сохранить запись')}</button>
+        <button class="feature-btn feature-btn--secondary" type="button" data-diary-cancel hidden>${ft('Отмена')}</button>
       </div>
     </form>
     ${history('Записи', entries.map((entry) => `
       <li class="feature-item">
-        <strong>${dateFormat.format(new Date(`${entry.date}T12:00:00`))}</strong>
-        ${entry.mood ? `<p>Настроение: ${escapeHtml(entry.mood)}</p>` : ''}
-        ${entry.symptoms.length ? `<p>${entry.symptoms.map(escapeHtml).join(' · ')}</p>` : ''}
-        ${entry.weight === null ? '' : `<p>Вес: ${weightFormat.format(entry.weight)} кг</p>`}
+        <strong>${date.format(dateValue(entry.date))}</strong>
+        ${entry.mood ? `<p>${ft('Настроение')}: ${escapeHtml(optionLabel(moods, entry.mood))}</p>` : ''}
+        ${entry.symptoms.length ? `<p>${entry.symptoms.map((symptom) => escapeHtml(optionLabel(symptoms, symptom))).join(' · ')}</p>` : ''}
+        ${entry.weight === null ? '' : `<p>${ft('Вес: {weight} кг', { weight: weight.format(entry.weight) })}</p>`}
         ${entry.note ? `<p class="feature-note">${escapeHtml(entry.note)}</p>` : ''}
         <div class="feature-row">
-          <button class="feature-btn feature-btn--secondary" type="button" data-edit="${escapeHtml(entry.id)}">Изменить</button>
+          <button class="feature-btn feature-btn--secondary" type="button" data-edit="${escapeHtml(entry.id)}">${ft('Изменить')}</button>
           ${deleteButton(entry.id, 'Удалить запись')}
         </div>
       </li>`), 'Здесь появятся записи о вашем самочувствии.')}
   `);
 }
 
+function weightRecords(diary) {
+  return diary
+    .filter((entry) => Number.isFinite(entry.weight) && entry.weight > 0)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
+}
+
+function weightRange(records) {
+  let low = records[0].weight;
+  let high = low;
+  for (const { weight } of records) {
+    low = Math.min(low, weight);
+    high = Math.max(high, weight);
+  }
+  return { low, high };
+}
+
+function weightPage({ diary }) {
+  const records = weightRecords(diary);
+  const add = `<a class="feature-btn" href="#diary">${ft('Добавить вес в дневнике')}</a>`;
+  const title = 'График веса';
+  const description = 'Просматривайте изменения веса по записям в дневнике.';
+  if (!records.length) {
+    return page(title, description, `
+      <section class="feature-card feature-chart-empty">
+        <p>${ft('Добавьте вес в запись дневника, чтобы построить график.')}</p>
+        ${add}
+      </section>
+    `);
+  }
+
+  const { date, shortDate, weight } = localeFormats();
+  const { low, high } = weightRange(records);
+  const first = records[0];
+  const last = records.at(-1);
+  const spansYears = first.date.slice(0, 4) !== last.date.slice(0, 4);
+  const axisDate = spansYears ? date : shortDate;
+  return page(title, description, `
+    <section class="feature-card">
+      <figure class="feature-chart">
+        <div class="feature-chart-grid" aria-hidden="true">
+          <div class="feature-chart-scale">
+            <span>${weight.format(high)}</span>
+            ${high === low ? '' : `<span>${weight.format(low)}</span>`}
+          </div>
+          <canvas class="feature-chart-plot" data-weight-chart width="640" height="240"></canvas>
+          <div class="feature-chart-dates">
+            <span>${axisDate.format(dateValue(first.date))}</span>
+            ${first.date === last.date ? '' : `<span>${axisDate.format(dateValue(last.date))}</span>`}
+          </div>
+        </div>
+        <figcaption class="feature-chart-caption">${ft('Вес в килограммах по датам записей')}</figcaption>
+      </figure>
+      ${add}
+    </section>
+    ${history('История веса', records.reverse().map((entry) => `
+      <li class="feature-item feature-row">
+        <strong><time datetime="${escapeHtml(entry.date)}">${date.format(dateValue(entry.date))}</time></strong>
+        <span>${ft('{weight} кг', { weight: weight.format(entry.weight) })}</span>
+      </li>`), '')}
+  `);
+}
+
+function drawWeightChart(canvas, diary) {
+  const chart = canvas.getContext('2d');
+  if (!chart) return;
+
+  const records = weightRecords(diary);
+  const { low, high } = weightRange(records);
+  const firstDay = dayNumber(records[0].date);
+  const days = dayNumber(records.at(-1).date) - firstDay;
+  const range = high - low;
+  const { width, height } = canvas;
+  const padding = 12;
+  const theme = getComputedStyle(canvas);
+  const color = theme.getPropertyValue('--purple');
+  const points = records.map((entry) => ({
+    x: days ? padding + (dayNumber(entry.date) - firstDay) / days * (width - 2 * padding) : width / 2,
+    y: range ? height - padding - (entry.weight - low) / range * (height - 2 * padding) : height / 2,
+  }));
+
+  chart.strokeStyle = theme.getPropertyValue('--line');
+  chart.lineWidth = 2;
+  chart.beginPath();
+  for (const y of range ? [padding, height / 2, height - padding] : [height / 2]) {
+    chart.moveTo(padding, y);
+    chart.lineTo(width - padding, y);
+  }
+  chart.stroke();
+
+  chart.strokeStyle = color;
+  chart.fillStyle = color;
+  chart.lineWidth = 4;
+  chart.lineJoin = 'round';
+  chart.beginPath();
+  chart.moveTo(points[0].x, points[0].y);
+  for (const { x, y } of points.slice(1)) chart.lineTo(x, y);
+  chart.stroke();
+
+  for (const { x, y } of points) {
+    chart.beginPath();
+    chart.arc(x, y, 5, 0, Math.PI * 2);
+    chart.fill();
+  }
+}
+
 function kicksPage({ kickSession, kickHistory }) {
   return page('Шевеления', 'Начните отсчёт и нажимайте кнопку каждый раз, когда хотите отметить движение.', `
     <section class="feature-card feature-timer">
-      <span>Движений за сеанс</span>
+      <span>${ft('Движений за сеанс')}</span>
       <strong class="feature-count" data-count aria-live="polite">${kickSession?.count ?? 0}</strong>
       ${kickSession ? `<span data-timer>${elapsed(Date.now() - kickSession.startedAt)}</span>
         <div class="feature-row">
-          <button class="feature-btn" type="button" data-kick-add>Отметить движение</button>
-          <button class="feature-btn feature-btn--secondary" type="button" data-kick-stop>Завершить</button>
-        </div>` : `<button class="feature-btn" type="button" data-kick-start>Начать отсчёт</button>`}
+          <button class="feature-btn" type="button" data-kick-add>${ft('Отметить движение')}</button>
+          <button class="feature-btn feature-btn--secondary" type="button" data-kick-stop>${ft('Завершить')}</button>
+        </div>` : `<button class="feature-btn" type="button" data-kick-start>${ft('Начать отсчёт')}</button>`}
     </section>
     ${advice(
       'Если малыш шевелится реже обычного, перестал шевелиться или характер движений изменился, сразу свяжитесь с врачом или роддомом. Не ждите окончания подсчёта.',
@@ -143,7 +407,7 @@ function kicksPage({ kickSession, kickHistory }) {
     ${history('История шевелений', kickHistory.map((session) => `
       <li class="feature-item">
         <strong>${timestamp(session.startedAt)}</strong>
-        <p>Движений: ${session.count} · Время: ${elapsed(session.endedAt - session.startedAt)}</p>
+        <p>${ft('Движений: {count} · Время: {time}', { count: session.count, time: elapsed(session.endedAt - session.startedAt) })}</p>
         ${deleteButton(session.id, 'Удалить сеанс подсчёта')}
       </li>`), 'Завершённые сеансы сохранятся здесь.')}
   `);
@@ -152,11 +416,11 @@ function kicksPage({ kickSession, kickHistory }) {
 function contractionsPage({ contractionStart, contractionHistory }) {
   return page('Таймер схваток', 'Отметьте начало и конец каждой схватки. Интервал считается от начала предыдущей до начала следующей.', `
     <section class="feature-card feature-timer">
-      <span>${contractionStart === null ? 'Готов к отсчёту' : 'Идёт отсчёт'}</span>
+      <span>${ft(contractionStart === null ? 'Готов к отсчёту' : 'Идёт отсчёт')}</span>
       <strong class="feature-count" data-timer>${contractionStart === null ? '00:00' : elapsed(Date.now() - contractionStart)}</strong>
       ${contractionStart === null
-        ? `<button class="feature-btn" type="button" data-contraction-start>Начало схватки</button>`
-        : `<button class="feature-btn" type="button" data-contraction-stop>Конец схватки</button>`}
+        ? `<button class="feature-btn" type="button" data-contraction-start>${ft('Начало схватки')}</button>`
+        : `<button class="feature-btn" type="button" data-contraction-stop>${ft('Конец схватки')}</button>`}
     </section>
     ${advice(
       'Если думаете, что начались роды, свяжитесь с врачом или роддомом.',
@@ -164,9 +428,11 @@ function contractionsPage({ contractionStart, contractionHistory }) {
     )}
     ${history('История схваток', contractionHistory.map((record, index) => {
       const previous = contractionHistory[index + 1];
+      const duration = ft('Длительность: {time}', { time: elapsed(record.endedAt - record.startedAt) });
+      const interval = previous ? ft('Интервал: {time}', { time: elapsed(record.startedAt - previous.startedAt) }) : '';
       return `<li class="feature-item">
         <strong>${timestamp(record.startedAt)}</strong>
-        <p>Длительность: ${elapsed(record.endedAt - record.startedAt)}${previous ? ` · Интервал: ${elapsed(record.startedAt - previous.startedAt)}` : ''}</p>
+        <p>${interval ? `${duration} · ${interval}` : duration}</p>
         ${deleteButton(record.id, 'Удалить запись о схватке')}
       </li>`;
     }), 'Здесь будут длительность и время начала каждой записи.')}
@@ -177,28 +443,28 @@ function checklistPage({ checklist }) {
   const done = checklist.filter((item) => item.done).length;
   return page('Список дел', 'Подготовьте всё нужное к встрече с малышом.', `
     <section class="feature-card">
-      <h2>Подготовка</h2>
-      <p class="feature-copy" aria-live="polite" data-progress>Готово ${done} из ${checklist.length}</p>
-      <progress class="feature-progress" aria-label="Выполнено дел" max="${checklist.length || 1}" value="${done}"></progress>
+      <h2>${ft('Подготовка')}</h2>
+      <p class="feature-copy" aria-live="polite" data-progress>${ft('Готово {done} из {total}', { done, total: checklist.length })}</p>
+      <progress class="feature-progress" aria-label="${ft('Выполнено дел')}" max="${checklist.length || 1}" value="${done}"></progress>
       <ul class="feature-list feature-checklist">${checklist.map((item) => `
         <li class="feature-item feature-row">
           <label class="feature-check">
             <input type="checkbox" data-check="${escapeHtml(item.id)}" ${item.done ? 'checked' : ''}>
-            <span>${escapeHtml(item.title)}</span>
+            <span>${escapeHtml(checklistTitle(item))}</span>
           </label>
           <div class="feature-row">
-            <button class="feature-btn feature-btn--secondary" type="button" data-edit="${escapeHtml(item.id)}" aria-label="Изменить дело">Изменить</button>
+            <button class="feature-btn feature-btn--secondary" type="button" data-edit="${escapeHtml(item.id)}" aria-label="${ft('Изменить дело')}">${ft('Изменить')}</button>
             ${deleteButton(item.id, 'Удалить дело')}
           </div>
         </li>`).join('')}</ul>
       <form class="feature-form" data-checklist>
         <label class="feature-field">
-          <span data-checklist-label>Новое дело</span>
-          <input type="text" name="title" maxlength="150" placeholder="Например, выбрать коляску" required>
+          <span data-checklist-label>${ft('Новое дело')}</span>
+          <input type="text" name="title" maxlength="150" placeholder="${ft('Например, выбрать коляску')}" required>
         </label>
         <div class="feature-row">
-          <button class="feature-btn" type="submit">Добавить</button>
-          <button class="feature-btn feature-btn--secondary" type="button" data-checklist-cancel hidden>Отмена</button>
+          <button class="feature-btn" type="submit">${ft('Добавить')}</button>
+          <button class="feature-btn feature-btn--secondary" type="button" data-checklist-cancel hidden>${ft('Отмена')}</button>
         </div>
       </form>
     </section>
@@ -208,6 +474,7 @@ function checklistPage({ checklist }) {
 export function renderFeature(tab, state) {
   switch (tab) {
     case 'diary': return diaryPage(state);
+    case 'weight': return weightPage(state);
     case 'kicks': return kicksPage(state);
     case 'contractions': return contractionsPage(state);
     case 'checklist': return checklistPage(state);
@@ -238,7 +505,7 @@ function bindDiary(root, state, persist) {
     };
 
     if (!entry.mood && !entry.symptoms.length && entry.weight === null && !entry.note) {
-      feedback.textContent = 'Отметьте самочувствие, добавьте вес или напишите заметку.';
+      feedback.textContent = ft('Отметьте самочувствие, добавьте вес или напишите заметку.');
       feedback.hidden = false;
       return;
     }
@@ -251,7 +518,7 @@ function bindDiary(root, state, persist) {
   cancel.addEventListener('click', () => {
     form.reset();
     fields.namedItem('entryId').value = '';
-    title.textContent = 'Новая запись';
+    title.textContent = ft('Новая запись');
     cancel.hidden = true;
     feedback.hidden = true;
   });
@@ -261,13 +528,14 @@ function bindDiary(root, state, persist) {
       const entry = state.diary.find((item) => item.id === button.dataset.edit);
       fields.namedItem('entryId').value = entry.id;
       fields.namedItem('date').value = entry.date;
-      fields.namedItem('mood').value = entry.mood;
+      fields.namedItem('mood').value = optionId(moods, entry.mood);
       fields.namedItem('weight').value = entry.weight ?? '';
       fields.namedItem('note').value = entry.note;
+      const selectedSymptoms = entry.symptoms.map((symptom) => optionId(symptoms, symptom));
       for (const checkbox of form.querySelectorAll('[name="symptoms"]')) {
-        checkbox.checked = entry.symptoms.includes(checkbox.value);
+        checkbox.checked = selectedSymptoms.includes(checkbox.value);
       }
-      title.textContent = 'Изменить запись';
+      title.textContent = ft('Изменить запись');
       cancel.hidden = false;
       feedback.hidden = true;
       fields.namedItem('date').focus({ preventScroll: true });
@@ -318,12 +586,16 @@ function bindChecklist(root, state, save, persist) {
     event.preventDefault();
     const title = field.value.trim();
     if (!title) {
-      field.setCustomValidity('Введите название дела.');
+      field.setCustomValidity(ft('Введите название дела.'));
       field.reportValidity();
       return;
     }
-    if (editingItem) editingItem.title = title;
-    else state.checklist.push({ id: newId(), title, done: false });
+    if (!editingItem) {
+      state.checklist.push({ id: newId(), title, done: false });
+    } else if (title !== checklistTitle(editingItem)) {
+      if (starterLabel(editingItem)) editingItem.id = newId();
+      editingItem.title = title;
+    }
     persist();
   });
 
@@ -331,18 +603,18 @@ function bindChecklist(root, state, save, persist) {
     editingItem = undefined;
     field.value = '';
     field.setCustomValidity('');
-    label.textContent = 'Новое дело';
-    submit.textContent = 'Добавить';
+    label.textContent = ft('Новое дело');
+    submit.textContent = ft('Добавить');
     cancel.hidden = true;
   });
 
   for (const button of root.querySelectorAll('[data-edit]')) {
     button.addEventListener('click', () => {
       editingItem = state.checklist.find((item) => item.id === button.dataset.edit);
-      field.value = editingItem.title;
+      field.value = checklistTitle(editingItem);
       field.setCustomValidity('');
-      label.textContent = 'Название дела';
-      submit.textContent = 'Сохранить';
+      label.textContent = ft('Название дела');
+      submit.textContent = ft('Сохранить');
       cancel.hidden = false;
       field.focus();
     });
@@ -353,7 +625,7 @@ function bindChecklist(root, state, save, persist) {
       const item = state.checklist.find((entry) => entry.id === checkbox.dataset.check);
       item.done = checkbox.checked;
       const done = state.checklist.filter((entry) => entry.done).length;
-      root.querySelector('[data-progress]').textContent = `Готово ${done} из ${state.checklist.length}`;
+      root.querySelector('[data-progress]').textContent = ft('Готово {done} из {total}', { done, total: state.checklist.length });
       root.querySelector('progress').value = done;
       save();
     });
@@ -372,6 +644,11 @@ export function bindFeature(tab, root, state, save, refresh) {
     case 'diary':
       bindDiary(root, state, persist);
       break;
+    case 'weight': {
+      const canvas = root.querySelector('[data-weight-chart]');
+      if (canvas) drawWeightChart(canvas, state.diary);
+      return undefined;
+    }
     case 'kicks':
       bindKicks(root, state, save, persist);
       break;

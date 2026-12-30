@@ -1,5 +1,5 @@
 // Increase the revision whenever a precached file changes.
-const revision = 1;
+const revision = 2;
 const scope = new URL(self.registration.scope);
 const cachePrefix = `ryadom:${scope.pathname}:`;
 const cacheName = `${cachePrefix}${revision}`;
@@ -10,7 +10,10 @@ const assets = new Set([
   "./app.js",
   "./features.js",
   "./core.mjs",
+  "./i18n.mjs",
   "./weeks.mjs",
+  "./development.mjs",
+  "./extras.mjs",
   "./hero.webp",
   "./manifest.webmanifest",
   "./icons/icon.svg",

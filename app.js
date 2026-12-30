@@ -1,10 +1,24 @@
-import { dayNumber, todayISO, addDays, formatDate, dueFromPeriod, pregnancyAt, escapeHTML as esc, calendarMonth, shiftMonth } from './core.mjs';
+import { dayNumber, todayISO, addDays, formatDate as localizedDate, dueFromPeriod, pregnancyAt, escapeHTML as esc, calendarMonth, shiftMonth } from './core.mjs';
 import { renderFeature, bindFeature, createFeatureState } from './features.js';
-import { weekNotes, guideSource } from './weeks.mjs';
+import { getWeekNotes, guideSource } from './weeks.mjs';
+import { getMilestone } from './development.mjs';
+import { birthPlanFields, bindExtra, createExtraState, extraLimits, hospitalBagGroups, isJournalPhotoSource, renderExtra } from './extras.mjs';
+import { appName, getLanguage, getLocale, hasLanguage, languages, setLanguage, t } from './i18n.mjs';
+
+const formatDate = (date, options) => localizedDate(date, options, getLocale());
 
 const storageKey = 'ryadom-v1';
 const nav = [['home', 'Сегодня', 'home'], ['calendar', 'Календарь', 'calendar'], ['diary', 'Дневник', 'book'], ['tools', 'Инструменты', 'grid']];
-const tools = [['kicks', 'Шевеления', 'Записать движения малыша', 'heart'], ['contractions', 'Схватки', 'Длительность и интервалы', 'clock'], ['checklist', 'Список дел', 'Подготовка к рождению', 'check']];
+const tools = [
+  ['weeks', 'По неделям', 'Размер малыша и советы', 'seed'],
+  ['kicks', 'Шевеления', 'Записать движения малыша', 'heart'],
+  ['contractions', 'Схватки', 'Длительность и интервалы', 'clock'],
+  ['weight', 'История веса', 'График по записям дневника', 'chart'],
+  ['album', 'Фотоальбом', 'Фотографии по датам', 'camera'],
+  ['checklist', 'Список дел', 'Подготовка к рождению', 'check'],
+  ['bag', 'Сумка в роддом', 'Списки вещей по разделам', 'bag'],
+  ['birthplan', 'План родов', 'Пожелания и контакты', 'book'],
+];
 const iconPaths = {
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h.01m4 0h.01m4 0h.01"/>',
@@ -17,9 +31,14 @@ const iconPaths = {
   arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>',
   back: '<path d="m14 6-6 6 6 6"/>',
   next: '<path d="m10 6 6 6-6 6"/>',
+  camera: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="m8 6 1-2h6l1 2"/><circle cx="12" cy="13" r="3"/>',
+  chart: '<path d="M4 3v17h17M8 15l4-4 3 2 5-6"/>',
+  bag: '<rect x="4" y="7" width="16" height="14" rx="3"/><path d="M8 7V5c0-1 .9-2 2-2h4c1.1 0 2 1 2 2v2"/>',
+  seed: '<path d="M20 4c-9 0-14 3-14 9a5 5 0 0 0 5 5c6 0 9-5 9-14ZM4 20l9-10"/>',
 };
 const icon = name => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' + iconPaths[name] + '</svg>';
-const baseState = () => ({ profile: null, appointments: [], ...createFeatureState() });
+const baseState = () => ({ profile: null, appointments: [], ...createFeatureState(), ...createExtraState() });
+const extraTabs = ['album', 'birthplan', 'bag'];
 const main = document.querySelector('#content');
 const status = document.querySelector('#status');
 let state = baseState();
@@ -39,7 +58,7 @@ let featureCleanup;
 
 function message(text) {
   status.hidden = false;
-  status.textContent = text;
+  status.textContent = t(text);
   clearTimeout(statusTimer);
   statusTimer = setTimeout(() => { status.hidden = true; }, 5500);
 }
@@ -56,7 +75,7 @@ function save() {
 
 function currentTab() {
   const tab = location.hash.slice(1);
-  return [...nav.map(([key]) => key), ...tools.map(([key]) => key), 'settings', 'weeks'].includes(tab) ? tab : 'home';
+  return [...nav.map(([key]) => key), ...tools.map(([key]) => key), 'settings'].includes(tab) ? tab : 'home';
 }
 
 function pageTitle(title, copy = '') {
@@ -64,7 +83,7 @@ function pageTitle(title, copy = '') {
 }
 
 function toolCard(tab, title, copy, symbol) {
-  return '<a class="tool-card ' + tab + '" href="#' + tab + '"><span class="tool-icon">' + icon(symbol) + '</span><strong>' + title + '</strong><span>' + copy + '</span>' + icon('arrow') + '</a>';
+  return '<a class="tool-card ' + tab + '" href="#' + tab + '"><span class="tool-icon">' + icon(symbol) + '</span><strong>' + t(title) + '</strong><span>' + t(copy) + '</span>' + icon('arrow') + '</a>';
 }
 
 function home() {
@@ -72,18 +91,20 @@ function home() {
   const profile = state.profile;
   const term = profile && pregnancyAt(profile.dueDate, today);
   const upcoming = state.appointments.filter(item => item.date >= today).sort(appointmentOrder)[0];
-  const greeting = profile?.name ? 'Привет, ' + esc(profile.name) + '!' : 'Ваше пространство ожидания';
+  const greeting = profile?.name ? t('Привет, {name}!', { name: esc(profile.name) }) : t('Ваше пространство ожидания');
+  const milestone = term && getMilestone(term.weeks, getLanguage());
   const detail = term
-    ? '<div class="hero-term"><strong>' + term.weeks + '</strong> нед. <strong>' + term.days + '</strong> дн.</div><div class="progress" role="progressbar" aria-label="Срок до ПДР" aria-valuenow="' + Math.round(term.progress * 100) + '"><i style="width:' + term.progress * 100 + '%"></i></div><p>' + (term.remaining > 0 ? 'До ПДР · ' + term.remaining + ' дн.' : term.remaining === 0 ? 'ПДР сегодня' : 'После ПДР · ' + Math.abs(term.remaining) + ' дн.') + '</p><a class="button" href="#weeks">По неделям ' + icon('arrow') + '</a>'
-    : '<h2>Маленькие шаги<br>к большой встрече</h2><p>Укажите предполагаемую дату родов или дату последних месячных, чтобы видеть свой срок.</p><a class="button" href="#settings">Указать срок ' + icon('arrow') + '</a>';
-  return pageTitle(greeting, term ? term.trimester + '-й триместр · ПДР ' + formatDate(profile.dueDate, { day: 'numeric', month: 'long' }) : 'Календарь, заметки и подготовка к рождению.') +
+    ? '<div class="hero-term"><strong>' + term.weeks + '</strong> ' + t('нед.') + ' <strong>' + term.days + '</strong> ' + t('дн.') + '</div><div class="progress" role="progressbar" aria-label="' + t('Срок до ПДР') + '" aria-valuenow="' + Math.round(term.progress * 100) + '"><i style="width:' + term.progress * 100 + '%"></i></div><p>' + t(term.remaining > 0 ? 'До ПДР · {days} дн.' : term.remaining === 0 ? 'ПДР сегодня' : 'После ПДР · {days} дн.', { days: Math.abs(term.remaining) }) + '</p><a class="button" href="#weeks">' + t('По неделям') + ' ' + icon('arrow') + '</a>'
+    : '<h2>' + t('Маленькие шаги к большой встрече') + '</h2><p>' + t('Укажите предполагаемую дату родов или дату последних месячных, чтобы видеть свой срок.') + '</p><a class="button" href="#settings">' + t('Указать срок') + ' ' + icon('arrow') + '</a>';
+  return pageTitle(greeting, term ? t('{number}-й триместр · ПДР {date}', { number: term.trimester, date: formatDate(profile.dueDate, { day: 'numeric', month: 'long' }) }) : t('Календарь, заметки и подготовка к рождению.')) +
     '<section class="hero"><div class="hero-copy">' + detail + '</div><img src="./hero.webp" alt="" width="420" height="490" fetchpriority="high"></section>' +
-    '<div class="section-head"><h2>Быстрые действия</h2></div><div class="tool-grid">' +
+    (milestone ? '<div class="section-head"><h2>' + t('Развитие малыша') + '</h2><a href="#weeks">' + t('По неделям') + ' ' + icon('arrow') + '</a></div>' + developmentCard(milestone, true) : '') +
+    '<div class="section-head"><h2>' + t('Быстрые действия') + '</h2></div><div class="tool-grid">' +
     toolCard('diary', 'Запись в дневник', 'Самочувствие и заметки', 'book') +
-    toolCard(...tools[0]) + toolCard(...tools[1]) + '</div>' +
-    '<div class="section-head"><h2>Ближайшая запись</h2><a href="#calendar">В календарь ' + icon('arrow') + '</a></div>' +
+    toolCard(...tools[1]) + toolCard(...tools[2]) + '</div>' +
+    '<div class="section-head"><h2>' + t('Ближайшая запись') + '</h2><a href="#calendar">' + t('В календарь') + ' ' + icon('arrow') + '</a></div>' +
     '<section class="panel upcoming"><span class="tool-icon">' + icon('calendar') + '</span><div>' +
-    (upcoming ? '<strong>' + esc(upcoming.title) + '</strong><p>' + formatDate(upcoming.date, { day: 'numeric', month: 'long' }) + (upcoming.time ? ' · ' + esc(upcoming.time) : '') + '</p>' : '<strong>Записей пока нет</strong><p>Добавьте приём, обследование или другое событие.</p>') + '</div></section>';
+    (upcoming ? '<strong>' + esc(upcoming.title) + '</strong><p>' + formatDate(upcoming.date, { day: 'numeric', month: 'long' }) + (upcoming.time ? ' · ' + esc(upcoming.time) : '') + '</p>' : '<strong>' + t('Записей пока нет') + '</strong><p>' + t('Добавьте приём, обследование или другое событие.') + '</p>') + '</div></section>';
 }
 
 function appointmentOrder(first, second) {
@@ -97,35 +118,77 @@ function calendar() {
   const today = todayISO();
   const grid = calendarMonth(month).map(date => {
     const marked = datesWithEvents.has(date) || state.profile?.dueDate === date;
-    return '<button type="button" class="day' + (date.startsWith(month) ? '' : ' outside') + (date === today ? ' current' : '') + '" data-date="' + date + '" aria-pressed="' + (date === selectedDate) + '" aria-label="' + formatDate(date) + (marked ? ', есть событие' : '') + '">' + Number(date.slice(-2)) + (marked ? '<i></i>' : '') + '</button>';
+    return '<button type="button" class="day' + (date.startsWith(month) ? '' : ' outside') + (date === today ? ' current' : '') + '" data-date="' + date + '" aria-pressed="' + (date === selectedDate) + '" aria-label="' + formatDate(date) + (marked ? t(', есть событие') : '') + '">' + Number(date.slice(-2)) + (marked ? '<i></i>' : '') + '</button>';
   }).join('');
-  const events = appointments.map(item => '<li class="event"><div><strong>' + esc(item.title) + '</strong>' + (item.time ? '<span>' + esc(item.time) + '</span>' : '') + (item.notes ? '<p>' + esc(item.notes) + '</p>' : '') + '</div><button class="text-btn" type="button" data-edit="' + esc(item.id) + '">Изменить</button></li>').join('');
-  return pageTitle('Календарь', 'Приёмы, обследования и личные планы.') +
-    '<div class="calendar-layout"><section class="panel calendar"><div class="calendar-head"><button type="button" class="icon-button" data-month="-1" aria-label="Предыдущий месяц">' + icon('back') + '</button><h2>' + formatDate(month + '-01', { month: 'long', year: 'numeric' }) + '</h2><button type="button" class="icon-button" data-month="1" aria-label="Следующий месяц">' + icon('next') + '</button></div><div class="calendar-grid">' + ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(day => '<span>' + day + '</span>').join('') + grid + '</div><button type="button" class="text-btn" id="go-today">К сегодняшнему дню</button></section>' +
+  const events = appointments.map(item => '<li class="event"><div><strong>' + esc(item.title) + '</strong>' + (item.time ? '<span>' + esc(item.time) + '</span>' : '') + (item.notes ? '<p>' + esc(item.notes) + '</p>' : '') + '</div><button class="text-btn" type="button" data-edit="' + esc(item.id) + '">' + t('Изменить') + '</button></li>').join('');
+  const dayLabels = Array.from({ length: 7 }, (_, index) => formatDate(addDays('2026-01-05', index), { weekday: 'short' }));
+  return pageTitle(t('Календарь'), t('Приёмы, обследования и личные планы.')) +
+    '<div class="calendar-layout"><section class="panel calendar"><div class="calendar-head"><button type="button" class="icon-button" data-month="-1" aria-label="' + t('Предыдущий месяц') + '">' + icon('back') + '</button><h2>' + formatDate(month + '-01', { month: 'long', year: 'numeric' }) + '</h2><button type="button" class="icon-button" data-month="1" aria-label="' + t('Следующий месяц') + '">' + icon('next') + '</button></div><div class="calendar-grid">' + dayLabels.map(day => '<span>' + day + '</span>').join('') + grid + '</div><button type="button" class="text-btn" id="go-today">' + t('К сегодняшнему дню') + '</button></section>' +
     '<section class="panel event-panel"><h2>' + formatDate(selectedDate, { day: 'numeric', month: 'long' }) + '</h2>' +
-    (state.profile?.dueDate === selectedDate ? '<p class="tag">Предполагаемая дата родов</p>' : '') +
-    (events ? '<ul class="event-list">' + events + '</ul>' : '<p class="muted">На этот день записей нет.</p>') +
-    '<form id="appointment" class="form"><h3>' + (editing ? 'Изменить запись' : 'Добавить событие') + '</h3><label>Название<input name="title" placeholder="Например, приём у врача" required maxlength="100" value="' + esc(editing?.title || '') + '"></label><label>Время<input name="time" type="time" value="' + esc(editing?.time || '') + '"></label><label>Заметка<textarea name="notes" rows="2" maxlength="2000">' + esc(editing?.notes || '') + '</textarea></label><div class="form-actions"><button class="button">Сохранить</button>' +
-    (editing ? '<button class="text-btn" id="cancel-event" type="button">Отмена</button><button class="text-btn danger" id="delete-event" type="button">Удалить</button>' : '') + '</div></form></section></div>';
+    (state.profile?.dueDate === selectedDate ? '<p class="tag">' + t('Предполагаемая дата родов') + '</p>' : '') +
+    (events ? '<ul class="event-list">' + events + '</ul>' : '<p class="muted">' + t('На этот день записей нет.') + '</p>') +
+    '<form id="appointment" class="form"><h3>' + t(editing ? 'Изменить запись' : 'Добавить событие') + '</h3><label>' + t('Название') + '<input name="title" placeholder="' + t('Например, приём у врача') + '" required maxlength="100" value="' + esc(editing?.title || '') + '"></label><label>' + t('Время') + '<input name="time" type="time" value="' + esc(editing?.time || '') + '"></label><label>' + t('Заметка') + '<textarea name="notes" rows="2" maxlength="2000">' + esc(editing?.notes || '') + '</textarea></label><div class="form-actions"><button class="button">' + t('Сохранить') + '</button>' +
+    (editing ? '<button class="text-btn" id="cancel-event" type="button">' + t('Отмена') + '</button><button class="text-btn danger" id="delete-event" type="button">' + t('Удалить') + '</button>' : '') + '</div></form></section></div>';
 }
 
 function weeks() {
+  const weekNotes = getWeekNotes(getLanguage());
   const term = state.profile && pregnancyAt(state.profile.dueDate);
   const current = term ? Math.min(42, Math.max(0, term.weeks)) : null;
   const number = week ?? current ?? 0;
   const note = weekNotes[number];
-  return pageTitle('По неделям', 'Идеи для заметок и вопросы для подготовки.') +
-    '<section class="panel week"><div class="calendar-head"><button class="icon-button" type="button" data-week="' + (number - 1) + '" aria-label="Предыдущая неделя"' + (number === 0 ? ' disabled' : '') + '>' + icon('back') + '</button><label class="sr-only" for="week-select">Выбрать неделю</label><select id="week-select">' +
-    weekNotes.map((_, n) => '<option value="' + n + '"' + (n === number ? ' selected' : '') + '>' + n + ' полн. нед.' + (n === current ? ' · сейчас' : '') + '</option>').join('') +
-    '</select><button class="icon-button" type="button" data-week="' + (number + 1) + '" aria-label="Следующая неделя"' + (number === 42 ? ' disabled' : '') + '>' + icon('next') + '</button></div><h2>' + note[0] + '</h2><p>' + note[1] + '</p><a class="button" href="#diary">Открыть дневник ' + icon('arrow') + '</a></section><a class="source" href="' + guideSource + '" target="_blank" rel="noopener noreferrer">Развитие беременности по неделям · NHS ↗</a>';
+  const milestone = getMilestone(number, getLanguage());
+  return pageTitle(t('По неделям'), t('Идеи для заметок и вопросы для подготовки.')) +
+    '<section class="panel week"><div class="calendar-head"><button class="icon-button" type="button" data-week="' + (number - 1) + '" aria-label="' + t('Предыдущая неделя') + '"' + (number === 0 ? ' disabled' : '') + '>' + icon('back') + '</button><label class="sr-only" for="week-select">' + t('Выбрать неделю') + '</label><select id="week-select">' +
+    weekNotes.map((_, n) => '<option value="' + n + '"' + (n === number ? ' selected' : '') + '>' + n + ' ' + t('полн. нед.') + (n === current ? t(' · сейчас') : '') + '</option>').join('') +
+    '</select><button class="icon-button" type="button" data-week="' + (number + 1) + '" aria-label="' + t('Следующая неделя') + '"' + (number === 42 ? ' disabled' : '') + '>' + icon('next') + '</button></div></section>' +
+    (milestone ? developmentCard(milestone) : '') +
+    '<section class="panel week"><span class="overline">' + t('Подготовка и заметки') + '</span><h2>' + esc(note[0]) + '</h2><p>' + esc(note[1]) + '</p><a class="button" href="#diary">' + t('Открыть дневник') + ' ' + icon('arrow') + '</a></section><a class="source" href="' + guideSource + '" target="_blank" rel="noopener noreferrer">' + t('Развитие беременности по неделям · NHS ↗') + '</a>';
+}
+
+function developmentCard(milestone, compact = false) {
+  const heading = milestone.comparison || milestone.title;
+  const details = compact ? '' : (milestone.description ? '<p>' + esc(milestone.description) + '</p>' : '') +
+    (milestone.tip ? '<div class="development-tip"><strong>' + t('Совет на этот срок') + '</strong><p>' + esc(milestone.tip) + '</p></div>' : '') +
+    '<div class="development-sources"><a class="source" href="' + esc(milestone.source) + '" target="_blank" rel="noopener noreferrer">' + t('Размер · NHS ↗') + '</a>' +
+    (milestone.tipSource && milestone.tipSource !== milestone.source ? '<a class="source" href="' + esc(milestone.tipSource) + '" target="_blank" rel="noopener noreferrer">' + t('Совет · NHS ↗') + '</a>' : '') + '</div>';
+  return '<section class="panel development' + (compact ? ' compact' : '') + '"><span class="fruit" aria-hidden="true">' +
+    (milestone.emoji ? esc(milestone.emoji) : icon('seed')) + '</span><div><span class="overline">' + t('Неделя {week} · ориентировочно', { week: milestone.week }) + '</span><h2>' + esc(heading) + '</h2>' +
+    (milestone.length ? '<p class="comparison">' + esc(milestone.length) + '</p>' : '') + details + '</div></section>';
 }
 
 function settings() {
   const profile = state.profile;
   const method = profile?.method || 'due';
-  return pageTitle('Настройки', 'Срок беременности и ваши данные.') +
-    '<div class="settings-grid"><section class="panel"><h2>Моя беременность</h2><form id="profile" class="form"><label>Как к вам обращаться<input name="name" maxlength="40" autocomplete="given-name" placeholder="Имя, по желанию" value="' + esc(profile?.name || '') + '"></label><label>Способ расчёта<select name="method"><option value="due">ПДР определил врач</option><option value="period"' + (method === 'period' ? ' selected' : '') + '>По последним месячным</option></select></label><label id="profile-date"><span>' + (method === 'due' ? 'Предполагаемая дата родов' : 'Первый день последних месячных') + '</span><input type="date" name="date" required value="' + esc(profile?.date || '') + '"></label><label id="cycle"' + (method === 'due' ? ' hidden' : '') + '>Длина цикла в днях<input type="number" inputmode="numeric" name="cycle" min="20" max="45" value="' + (profile?.cycle || 28) + '"></label><p class="muted">Если врач уже определил ПДР, укажите её. <a href="https://www.nhs.uk/pregnancy/finding-out/due-date-calculator/" target="_blank" rel="noopener noreferrer">Как рассчитывается ПДР ↗</a></p><button class="button">Сохранить срок</button></form></section>' +
-    '<section class="panel"><h2>Данные на устройстве</h2><p>Записи хранятся в этом приложении. Сохраните копию для переноса или восстановления.</p><div class="settings-actions"><button class="button secondary" id="export" type="button">Скачать копию</button><button class="button secondary" id="import" type="button">Загрузить копию</button><input id="backup-file" type="file" accept=".json,application/json" hidden><button class="text-btn" id="install-settings" type="button">Добавить на iPhone</button><button class="text-btn danger" id="reset" type="button">Удалить все данные</button></div></section></div>';
+  return pageTitle(t('Настройки'), t('Срок беременности и ваши данные.')) + `
+    <div class="settings-grid">
+      <section class="panel">
+        <h2>${t('Моя беременность')}</h2>
+        <form id="profile" class="form">
+          <label>${t('Как к вам обращаться')}<input name="name" maxlength="40" autocomplete="given-name" placeholder="${t('Имя, по желанию')}" value="${esc(profile?.name || '')}"></label>
+          <label>${t('Способ расчёта')}<select name="method"><option value="due">${t('ПДР определил врач')}</option><option value="period"${method === 'period' ? ' selected' : ''}>${t('По последним месячным')}</option></select></label>
+          <label id="profile-date"><span>${t(method === 'due' ? 'Предполагаемая дата родов' : 'Первый день последних месячных')}</span><input type="date" name="date" required value="${esc(profile?.date || '')}"></label>
+          <label id="cycle"${method === 'due' ? ' hidden' : ''}>${t('Длина цикла в днях')}<input type="number" inputmode="numeric" name="cycle" min="20" max="45" value="${profile?.cycle || 28}"></label>
+          <p class="muted">${t('Если врач уже определил ПДР, укажите её.')} <a href="https://www.nhs.uk/pregnancy/finding-out/due-date-calculator/" target="_blank" rel="noopener noreferrer">${t('Как рассчитывается ПДР ↗')}</a></p>
+          <button class="button">${t('Сохранить срок')}</button>
+        </form>
+      </section>
+      <section class="panel">
+        <h2>${t('Данные на устройстве')}</h2>
+        <p>${t('Записи хранятся в этом приложении. Сохраните копию для переноса или восстановления.')}</p>
+        <div class="settings-actions">
+          <button class="button secondary" id="export" type="button">${t('Скачать копию')}</button>
+          <button class="button secondary" id="import" type="button">${t('Загрузить копию')}</button>
+          <input id="backup-file" type="file" accept=".json,application/json" hidden>
+          <button class="text-btn" id="install-settings" type="button">${t('Добавить на iPhone')}</button>
+          <button class="text-btn danger" id="reset" type="button">${t('Удалить все данные')}</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2><label for="app-language">${t('Язык приложения')}</label></h2>
+        <div class="form"><select id="app-language">${languages.map(([code, label]) => `<option value="${code}" lang="${code}"${getLanguage() === code ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
+      </section>
+    </div>`;
 }
 
 function bindCalendar() {
@@ -167,7 +230,7 @@ function bindCalendar() {
   if (editAppointmentId) {
     main.querySelector('#cancel-event').onclick = () => { editAppointmentId = null; render(); };
     main.querySelector('#delete-event').onclick = () => {
-      if (!confirm('Удалить событие?')) return;
+      if (!confirm(t('Удалить событие?'))) return;
       state.appointments = state.appointments.filter(item => item.id !== editAppointmentId);
       editAppointmentId = null;
       if (save()) message('Событие удалено.');
@@ -182,9 +245,13 @@ function bindSettings() {
   const methodInput = form.elements.method;
   methodInput.onchange = () => {
     const period = methodInput.value === 'period';
-    document.querySelector('#profile-date span').textContent = period ? 'Первый день последних месячных' : 'Предполагаемая дата родов';
+    document.querySelector('#profile-date span').textContent = t(period ? 'Первый день последних месячных' : 'Предполагаемая дата родов');
     document.querySelector('#cycle').hidden = !period;
     dateInput.value = state.profile?.method === methodInput.value ? state.profile.date : '';
+  };
+  main.querySelector('#app-language').onchange = event => {
+    applyLanguage(event.target.value);
+    main.querySelector('#app-language').focus();
   };
   form.onsubmit = event => {
     event.preventDefault();
@@ -223,7 +290,7 @@ function bindSettings() {
     try {
       const backup = JSON.parse(await file.text());
       const imported = validateBackup(backup);
-      if (confirm('Заменить текущие данные записями из резервной копии?')) {
+      if (confirm(t('Заменить текущие данные записями из резервной копии?'))) {
         state = imported;
         week = null;
         if (save()) message('Копия восстановлена.');
@@ -236,7 +303,7 @@ function bindSettings() {
     }
   };
   main.querySelector('#reset').onclick = () => {
-    if (!confirm('Удалить все записи и настройки с этого устройства?')) return;
+    if (!confirm(t('Удалить все записи и настройки с этого устройства?'))) return;
     state = baseState();
     week = null;
     if (save()) message('Данные удалены.');
@@ -267,29 +334,64 @@ function validateBackup(backup) {
   }
   if ((data.kickSession !== null && (!data.kickSession || !timestamp(data.kickSession.startedAt) || !count(data.kickSession.count))) ||
       (data.contractionStart !== null && !timestamp(data.contractionStart))) throw new Error('Invalid timer');
-  return Object.fromEntries(Object.keys(baseState()).map(key => [key, data[key]]));
+  const { photos, birthPlan, bag } = { ...createExtraState(), ...data };
+  if (!list(photos, photo => text(photo.id) && date(photo.date) && text(photo.caption) &&
+      photo.caption.length <= extraLimits.caption && isJournalPhotoSource(photo.src)) ||
+      photos.length > extraLimits.photoCount ||
+      photos.reduce((total, photo) => total + photo.src.length, 0) > extraLimits.photoBytes ||
+      !birthPlan || !birthPlanFields.every(field => text(birthPlan[field]) && birthPlan[field].length <= extraLimits.plan) ||
+      !Array.isArray(bag) || bag.length > extraLimits.bagCount || !list(bag, item => text(item.id) && hospitalBagGroups.includes(item.group) && text(item.title) &&
+        item.title.length <= extraLimits.bagTitle && typeof item.done === 'boolean')) {
+    throw new Error('Invalid preparation data');
+  }
+  const restored = { ...data, photos, birthPlan, bag };
+  return Object.fromEntries(Object.keys(baseState()).map(key => [key, restored[key]]));
 }
 
 function showInstall() {
-  document.querySelector('#install-dialog').showModal();
+  const dialog = document.querySelector('#install-dialog');
+  dialog.innerHTML = `<form method="dialog"><button class="icon-button close" aria-label="${t('Закрыть')}">×</button></form>
+    <h2>${t('Добавить «Рядом» на iPhone')}</h2>
+    <ol><li>${t('Откройте приложение в Safari по HTTPS.')}</li><li>${t('Нажмите «Поделиться» и «На экран „Домой“».')}</li><li>${t('Включите «Открывать как веб-приложение» и нажмите «Добавить».')}</li></ol>
+    <p>${t('Откройте «Рядом» с новой иконки. Если записи уже внесены в Safari, перенесите их через резервную копию в настройках.')}</p>`;
+  dialog.showModal();
+}
+
+function applyLanguage(code) {
+  const saved = setLanguage(code);
+  status.hidden = true;
+  render();
+  if (!saved) message('Не удалось сохранить выбор языка.');
 }
 
 function render() {
   featureCleanup?.();
   featureCleanup = undefined;
   const tab = currentTab();
-  const active = tools.some(([key]) => key === tab) ? 'tools' : tab === 'weeks' ? 'home' : tab;
+  const active = tab === 'weight' ? 'diary' : tools.some(([key]) => key === tab) ? 'tools' : tab;
+  document.documentElement.lang = getLanguage();
+  document.title = appName() + ' · ' + t('Дневник беременности');
+  document.querySelector('#brand-name').textContent = appName();
+  document.querySelector('#mobile-brand-name').textContent = appName();
+  document.querySelector('.brand small').textContent = t('Дневник беременности');
+  document.querySelector('.skip').textContent = t('К содержанию');
+  document.querySelector('#install').textContent = t('Добавить на iPhone');
+  document.querySelector('#settings-link').setAttribute('aria-label', t('Настройки'));
+  document.querySelector('#navigation').setAttribute('aria-label', t('Основное меню'));
   document.querySelector('#navigation').innerHTML = nav.map(([key, title, symbol]) =>
-    '<a href="#' + key + '"' + (active === key ? ' aria-current="page"' : '') + '>' + icon(symbol) + '<span>' + title + '</span></a>').join('');
+    '<a href="#' + key + '"' + (active === key ? ' aria-current="page"' : '') + '>' + icon(symbol) + '<span>' + t(title) + '</span></a>').join('');
   document.querySelector('#today').textContent = formatDate(todayISO(), { weekday: 'long', day: 'numeric', month: 'long' });
-  const views = { home, calendar, settings, weeks, tools: () => pageTitle('Инструменты') + '<div class="tool-grid">' + tools.map(args => toolCard(...args)).join('') };
-  main.innerHTML = views[tab] ? views[tab]() : (tab !== 'diary' ? '<a class="back-link" href="#tools">← Инструменты</a>' : '') + renderFeature(tab, state);
+  const views = { home, calendar, settings, weeks, tools: () => pageTitle(t('Инструменты')) + '<div class="tool-grid">' + tools.map(args => toolCard(...args)).join('') };
+  const extra = extraTabs.includes(tab);
+  const back = ['diary', 'weight'].includes(tab) ? '' : '<a class="back-link" href="#tools">' + t('← Инструменты') + '</a>';
+  main.innerHTML = views[tab] ? views[tab]() : back + (extra ? renderExtra(tab, state) : renderFeature(tab, state));
   if (tab === 'settings') bindSettings();
   else if (tab === 'calendar') bindCalendar();
   else if (tab === 'weeks') {
     main.querySelector('#week-select').onchange = event => { week = Number(event.target.value); render(); main.querySelector('#week-select').focus(); };
     main.querySelectorAll('[data-week]').forEach(button => button.onclick = () => { week = Number(button.dataset.week); render(); main.querySelector('#week-select').focus(); });
-  } else if (!views[tab]) featureCleanup = bindFeature(tab, main, state, save, render);
+  } else if (extra) bindExtra(tab, main, state, save, render, message);
+  else if (!views[tab]) featureCleanup = bindFeature(tab, main, state, save, render);
 }
 
 document.querySelector('#settings-link').innerHTML = icon('settings');
@@ -308,6 +410,19 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 render();
+if (!hasLanguage()) {
+  const chooser = document.querySelector('#language-dialog');
+  const options = chooser.querySelector('#language-options');
+  options.innerHTML = languages.map(([code, label]) => '<button class="button secondary" type="button" lang="' + code + '" data-language="' + code + '">' + label + '</button>').join('');
+  chooser.addEventListener('cancel', event => event.preventDefault());
+  options.addEventListener('click', event => {
+    const option = event.target.closest('[data-language]');
+    if (!option) return;
+    applyLanguage(option.dataset.language);
+    chooser.close();
+  });
+  chooser.showModal();
+}
 if (startupMessage) message(startupMessage);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => message('Офлайн-режим пока недоступен.'));
