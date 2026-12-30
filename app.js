@@ -1,7 +1,7 @@
 import { dayNumber, todayISO, addDays, formatDate as localizedDate, dueFromPeriod, pregnancyAt, escapeHTML as esc, calendarMonth, shiftMonth } from './core.mjs';
 import { renderFeature, bindFeature, createFeatureState } from './features.js';
 import { getWeekNotes, guideSource } from './weeks.mjs';
-import { babyCard } from './baby.mjs';
+import { babyCard, openPortrait } from './baby.mjs';
 import { showWelcome } from './welcome.mjs';
 import { birthPlanFields, bindExtra, createExtraState, extraLimits, hospitalBagGroups, isJournalPhotoSource, renderExtra } from './extras.mjs';
 import { appName, getLanguage, getLocale, hasLanguage, languages, setLanguage, t } from './i18n.mjs';
@@ -386,6 +386,10 @@ function render() {
 
 document.querySelector('#settings-link').innerHTML = icon('settings');
 document.querySelector('#install').onclick = showInstall;
+document.addEventListener('click', event => {
+  const button = event.target.closest('.baby-open');
+  if (button) openPortrait(button);
+});
 document.querySelector('.skip').onclick = event => { event.preventDefault(); main.focus(); };
 window.addEventListener('hashchange', () => {
   week = null;
