@@ -121,7 +121,13 @@ textarea { resize: vertical; }
 .baby-open img { display: block; width: 100%; height: auto; border-radius: 50%; }
 .baby-open span { position: absolute; bottom: 4%; right: 3%; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: white; color: var(--purple); box-shadow: 0 2px 10px #49314f25; font-size: 20px; }
 body:has(dialog[open]) { overflow: hidden; }
-dialog.portrait { width: min(94vw, 680px, 100dvh - 145px); max-width: none; padding: 12px; }
+dialog.portrait { width: min(94vw, 680px, max(275px, 100dvh - 240px)); max-width: none; padding: 12px; }
+.portrait-frame:not(.magnified) { touch-action: pan-y pinch-zoom; overflow: hidden; }
+.portrait-frame.magnified img { cursor: zoom-out; }
+.stage-bar { display:flex; align-items:center; justify-content:space-between; text-align:center; margin:12px 0 0; }
+.stage-bar small { display:block; color:var(--muted); }
+.stage-bar button { font-size:1.75rem; }
+.portrait input[type=range] { width:100%; margin:0; height:36px; accent-color:var(--purple); }
 .portrait header, .portrait footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .portrait header { margin-bottom: 10px; font-size: .92rem; }
 .portrait footer { margin-top: 10px; justify-content: center; }

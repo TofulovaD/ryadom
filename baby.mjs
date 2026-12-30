@@ -51,27 +51,36 @@ export function babyCard(number, compact = false) {
 
 export function babyButton(week) {
   const alt = t('Иллюстрация развития на сроке {week} нед.', {week});
-  return `<button class="baby-open" type="button" aria-haspopup="dialog" aria-label="${t('Рассмотреть ближе')} · ${alt}">
+  return `<button class="baby-open" data-stage="${week}" type="button" aria-haspopup="dialog" aria-label="${t('Рассмотреть ближе')} · ${alt}">
     <img width="400" height="400" src="./baby/${week}.webp" alt="${alt}">
     <span aria-hidden="true">＋</span></button>`;
 }
 
 export function openPortrait(button) {
   const dialog = document.createElement('dialog');
-  const image = button.querySelector('img');
+  let week = Number(button.dataset.stage);
   dialog.className = 'portrait';
-  dialog.setAttribute('aria-label', image.alt);
-  dialog.innerHTML = `<header><strong>${image.alt}</strong><button class="icon-button" autofocus aria-label="${t('Закрыть')}">×</button></header>
-    <div class="portrait-frame" tabindex="0"><img src="${image.src}" alt="${image.alt}"></div>
+  dialog.setAttribute('aria-label', t('Развитие малыша'));
+  dialog.innerHTML = `<header><strong>${t('Развитие малыша')}</strong><button class="icon-button" autofocus aria-label="${t('Закрыть')}">×</button></header>
+    <div class="portrait-frame" tabindex="0"><img draggable="false" alt=""></div>
+    <div class="stage-bar">
+      <button class="icon-button" aria-label="${t('Предыдущая неделя')}">‹</button>
+      <div aria-live="polite"><strong></strong><small></small></div>
+      <button class="icon-button" aria-label="${t('Следующая неделя')}">›</button>
+    </div>
+    <input type="range" min="3" max="42" aria-label="${t('Выбрать неделю')}">
     <footer><button class="icon-button" aria-label="${t('Уменьшить')}">−</button>
     <output>100%</output><button class="icon-button" aria-label="${t('Увеличить')}">＋</button></footer>`;
   const frame = dialog.querySelector('.portrait-frame');
-  const [close, minus, plus] = dialog.querySelectorAll('button');
+  const [close, prev, next, minus, plus] = dialog.querySelectorAll('button');
+  const slider = dialog.querySelector('input');
+  const image = frame.firstElementChild;
   let scale = 1;
   function zoom(next) {
     const x = (frame.scrollLeft + frame.clientWidth / 2) / scale;
     const y = (frame.scrollTop + frame.clientHeight / 2) / scale;
     scale = next;
+    frame.classList.toggle('magnified', scale > 1);
     frame.firstElementChild.style.width = scale * 100 + '%';
     frame.scrollLeft = x * scale - frame.clientWidth / 2;
     frame.scrollTop = y * scale - frame.clientHeight / 2;
@@ -79,6 +88,43 @@ export function openPortrait(button) {
     minus.disabled = scale === 1;
     plus.disabled = scale === 3;
   }
+  function showWeek(value) {
+    week = Math.max(3, Math.min(42, value));
+    const language = getLanguage();
+    const growth = getGrowth(week, language);
+    const length = growth.length || getMilestone(week, language)?.length;
+    image.alt = t('Иллюстрация развития на сроке {week} нед.', {week});
+    image.src = './baby/' + week + '.webp';
+    dialog.querySelector('.stage-bar strong').textContent = t('Неделя {week}', {week});
+    dialog.querySelector('.stage-bar small').textContent = [length?.split(' · ')[0], week >= 8 ? growth.weight : ''].filter(Boolean).join(' · ') || t('Иллюстрация без масштаба');
+    slider.value = week;
+    prev.disabled = week === 3;
+    next.disabled = week === 42;
+    zoom(1);
+  }
+  prev.onclick = () => showWeek(week-1);
+  next.onclick = () => showWeek(week+1);
+  slider.oninput = () => showWeek(slider.valueAsNumber);
+  dialog.onkeydown = event => {
+    if (event.target === slider || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    showWeek(week + (event.key === 'ArrowLeft' ? -1 : 1));
+  };
+  let start;
+  frame.addEventListener('touchstart', event => {
+    start = scale === 1 && event.touches.length === 1 ? event.touches[0] : null;
+  }, {passive:true});
+  frame.addEventListener('touchcancel', () => { start = null; });
+  frame.addEventListener('touchend', event => {
+    if (!start) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - start.clientX;
+    const dy = end.clientY - start.clientY;
+    start = null;
+    if (Math.abs(dx) < 38 || Math.abs(dx) < 1.4 * Math.abs(dy)) return;
+    event.preventDefault();
+    showWeek(week + (dx < 0 ? 1 : -1));
+  }, {passive:false});
   close.onclick = () => dialog.close();
   minus.onclick = () => zoom(scale - 0.5);
   plus.onclick = () => zoom(scale + 0.5);
@@ -86,5 +132,5 @@ export function openPortrait(button) {
   dialog.addEventListener('close', () => dialog.remove(), {once:true});
   document.body.append(dialog);
   dialog.showModal();
-  zoom(1);
+  showWeek(week);
 }
