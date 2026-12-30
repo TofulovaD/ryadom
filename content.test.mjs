@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getMilestone } from './development.mjs';
 import { getWeekNotes } from './weeks.mjs';
+import { getMother } from './mother.mjs';
+import { getGrowth } from './growth.mjs';
+import { babyCard } from './baby.mjs';
 import { getLanguage, getLocale, hasLanguage, languages, setLanguage, t } from './i18n.mjs';
 
 test('switches language and interpolates localized labels', () => {
@@ -29,5 +32,22 @@ test('offers week notes and covers all sourced growth weeks in each language', (
     }
     assert.equal(getMilestone(3, language), null);
     assert.equal(getMilestone(42, language).week, 40);
+  }
+});
+
+test('matches the selected week across growth, maternal changes and illustration', () => {
+  for (const [language] of languages) {
+    setLanguage(language);
+    for (let week = 0; week <= 42; week++) {
+      const card = babyCard(week);
+      const mother = getMother(week, language);
+      assert.ok(mother.text.length > 10);
+      assert.match(mother.source, /^https:/);
+      assert.equal(card.includes('class="baby-art"'), week >= 3);
+      if (week >= 3) assert.ok(card.includes('./baby/' + week + '.webp'));
+      const growth = getGrowth(week, language);
+      assert.equal(/\d/.test(growth.weight), week >= 8);
+      if (week >= 41) assert.ok(card.includes(growth.length));
+    }
   }
 });

@@ -1,0 +1,174 @@
+#welcome-dialog {
+  --welcome-accent: var(--purple, #613794);
+  --welcome-soft: var(--lavender, #ece3f8);
+  --welcome-surface: var(--white, #fff);
+  --welcome-line: var(--line, #e5dce9);
+  width: min(520px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - max(14px, env(safe-area-inset-top)) - max(14px, env(safe-area-inset-bottom)));
+  margin: auto;
+  padding: 0;
+  color: var(--ink, #252036);
+  border: 1px solid var(--welcome-line);
+  border-radius: 24px;
+  background: var(--welcome-surface);
+  box-shadow: 0 24px 80px #29203835;
+  overscroll-behavior: contain;
+}
+
+#welcome-dialog::backdrop {
+  background: #2f234b6b;
+}
+
+.welcome-panel {
+  display: grid;
+  gap: 12px;
+  padding: clamp(16px, 4vw, 25px);
+}
+
+.welcome-header, .welcome-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.welcome-header {
+  justify-content: space-between;
+}
+
+.welcome-brand {
+  font-size: 1.24rem;
+  font-weight: 720;
+  letter-spacing: -.025em;
+}
+
+.welcome-brand img {
+  border-radius: 8px;
+}
+
+.welcome-progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--welcome-soft);
+  accent-color: var(--welcome-accent);
+}
+
+.welcome-progress::-webkit-progress-bar { background: var(--welcome-soft); }
+.welcome-progress::-webkit-progress-value { background: var(--welcome-accent); border-radius: 5px; }
+.welcome-progress::-moz-progress-bar { background: var(--welcome-accent); border-radius: 5px; }
+
+.welcome-content, .welcome-form {
+  display: grid;
+  gap: 12px;
+}
+
+#welcome-dialog h2 {
+  max-width: 20ch;
+  margin: 0;
+  padding: 0;
+  font-family: var(--title, system-ui);
+  font-size: clamp(1.75rem, 5vw, 2.4rem);
+  line-height: 1.08;
+  letter-spacing: -.045em;
+}
+
+#welcome-title:focus { outline: none; }
+
+.welcome-illustration {
+  height: clamp(125px, 24vh, 185px);
+  overflow: hidden;
+  border-radius: 15px;
+  background: var(--welcome-soft);
+}
+
+.welcome-illustration img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 38%;
+}
+
+#welcome-dialog p {
+  margin: 0;
+  color: var(--muted, #665c72);
+  font-size: .94rem;
+}
+
+.welcome-form label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: .91rem;
+  font-weight: 650;
+}
+
+#welcome-dialog select, #welcome-dialog input {
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--welcome-line);
+  border-radius: 10px;
+  color: inherit;
+  background: var(--welcome-surface);
+  font: 400 16px/1.3 system-ui, sans-serif;
+}
+
+#welcome-dialog input, .welcome-form select { width: 100%; }
+.welcome-date-fields { display: grid; gap: 9px; }
+
+.welcome-summary {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  color: var(--welcome-accent);
+  border-radius: 13px;
+  background: var(--welcome-soft);
+}
+
+.welcome-summary strong { display: block; font-size: 1.18rem; }
+.welcome-summary div + div { border-top: 1px solid var(--welcome-line); padding-top: 10px; }
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+}
+
+.welcome-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--welcome-accent);
+  background: transparent;
+  font: 650 .93rem/1.25 system-ui, sans-serif;
+  text-align: center;
+}
+
+.welcome-button:hover { background: var(--welcome-soft); }
+.welcome-button--primary { padding-inline: 16px; color: #fff; background: var(--welcome-accent); }
+.welcome-button--primary:hover { color: #fff; background: var(--welcome-accent); filter: brightness(.9); }
+
+#welcome-dialog .welcome-error {
+  padding: 8px 11px;
+  border-radius: 9px;
+  color: #982941;
+  background: #fcebf0;
+}
+
+@media (max-width: 370px) {
+  .welcome-actions--intro { flex-direction: column-reverse; }
+}
