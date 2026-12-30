@@ -1,0 +1,91 @@
+.diary-choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.diary-choices legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: .88rem;
+  font-weight: 650;
+}
+
+.diary-choices-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.diary-choices > .feature-field {
+  margin-top: 9px;
+}
+
+.diary-choice {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.feature-form .diary-choice > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  clip-path: inset(50%);
+}
+
+.diary-choice > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #fbf8fc;
+  color: var(--ink);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+
+.diary-choice > span::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border: 1px solid #8e7d9d;
+  border-radius: 50%;
+}
+
+.diary-choice > input[type="checkbox"] + span::before {
+  border-radius: 4px;
+}
+
+.diary-choice > input:checked + span {
+  border-color: var(--purple);
+  background: var(--lavender);
+  color: var(--purple);
+}
+
+.diary-choice > input:checked + span::before {
+  border-color: var(--purple);
+  background: var(--purple);
+  box-shadow: inset 0 0 0 2px var(--lavender);
+}
+
+.diary-choice > input:focus-visible + span {
+  outline: 3px solid #8453b0;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .diary-choice:hover > span {
+    border-color: var(--purple);
+  }
+}

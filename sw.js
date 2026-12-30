@@ -7,6 +7,7 @@ const entryUrl = new URL("./index.html", scope).href;
 const assets = new Set([
   "./index.html",
   "./styles.css",
+  "./diary.css",
   "./welcome.css",
   "./welcome.mjs",
   "./app.js",

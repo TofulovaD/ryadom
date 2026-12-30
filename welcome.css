@@ -95,8 +95,9 @@
 .welcome-panel .welcome-actions .welcome-button--primary { flex: 1; }
 .welcome-panel [data-skip-story], .welcome-panel [data-welcome-skip] { color: var(--muted); font-weight: 500; }
 .term-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.welcome-methods { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 0; border: 0; }
 #welcome-dialog .method-tile { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 16px; border: 1px solid var(--welcome-line); cursor: pointer; }
-#welcome-dialog .method-tile:has(:checked) { background: #f5efff; border-color: var(--welcome-accent); }
+#welcome-dialog .method-tile:has(:checked) { background: var(--welcome-soft); border-color: var(--welcome-accent); }
 #welcome-dialog .method-tile input { min-height: 0; width: 19px; height: 19px; margin: 0; accent-color: var(--welcome-accent); }
 
 #welcome-dialog p {
@@ -139,6 +140,7 @@
 
 .welcome-summary strong { display: block; font-size: 1.18rem; }
 .welcome-summary div + div { border-top: 1px solid var(--welcome-line); padding-top: 10px; }
+.welcome-method-detail { overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .welcome-actions {
   display: flex;

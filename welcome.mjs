@@ -7,6 +7,12 @@ const translations = {
   'Однажды вы откроете дневник и вспомните, как всё начиналось. Какое имя вы хотите видеть в приветствии?': ['One day you’ll open this journal and remember how it all began. What name would you like to see in your greeting?', 'Одного дня ви відкриєте щоденник і згадаєте, як усе починалося. Яке ім’я ви хочете бачити у привітанні?'],
   'С чего начнём отсчёт?': ['Where shall we start?', 'З чого почнемо відлік?'],
   'Я знаю срок в неделях': ['I know my weeks and days', 'Я знаю термін у тижнях'],
+  'Не знаю': ['I don’t know', 'Не знаю'],
+  'Другое': ['Other', 'Інше'],
+  'Уточнение, по желанию': ['Details, optional', 'Уточнення, за бажанням'],
+  'Можете добавить заметку о том, как хотите указать срок.': ['Add a note about how you’d like to enter your pregnancy dates.', 'Можете додати нотатку про те, як хочете вказати термін.'],
+  'Срок пока не указан': ['Pregnancy dates are unset', 'Термін поки не вказано'],
+  'Срок можно указать позже в настройках.': ['You can add your pregnancy dates later in Settings.', 'Термін можна вказати пізніше в налаштуваннях.'],
   'Полных недель': ['Full weeks', 'Повних тижнів'],
   'Дней': ['Days', 'Днів'],
   'Пропустить рассказ': ['Skip stories', 'Пропустити розповідь'],
@@ -37,6 +43,17 @@ function action(label, data, primary = false, type = 'button') {
 }
 
 function reviewStep(profile) {
+  if (!profile.dueDate) {
+    const methodLabel = profile.method === 'other' ? 'Другое' : 'Не знаю';
+    return `
+      ${heading(t('Проверьте данные'))}
+      <div class="welcome-summary">
+        <div><p>${t('Способ расчёта')}</p><strong>${t(methodLabel)}</strong>
+          ${profile.detail ? `<p class="welcome-method-detail">${escapeHTML(profile.detail)}</p>` : ''}</div>
+        <div><strong>${t('Срок пока не указан')}</strong></div>
+      </div>
+      <p>${t('Срок можно указать позже в настройках.')}</p>`;
+  }
   const { weeks, days, trimester } = pregnancyAt(profile.dueDate);
   return `
     <h2 id="welcome-title" tabindex="-1">${t('Проверьте данные')}</h2>
@@ -86,6 +103,12 @@ function choices(current, max) {
 
 function dateCard(draft) {
   const {method, dates, cycle, weeks, days} = draft;
+  if (method === 'other') {
+    return `${heading(t('Другое'))}<p>${t('Можете добавить заметку о том, как хотите указать срок.')}</p>
+      <label>${t('Уточнение, по желанию')}
+        <input name="detail" maxlength="160" value="${escapeHTML(draft.detail)}">
+      </label>`;
+  }
   if (method === 'term') {
     return `${heading(t('На какой вы неделе?'))}<p>${t('Выберите срок на сегодня. Дату родов мы рассчитаем автоматически.')}</p>
       <div class="term-fields"><label>${t('Полных недель')}<select name="weeks">${choices(weeks,42)}</select></label>
@@ -103,10 +126,11 @@ export function showWelcome(onComplete, existing) {
   dialog.id = 'welcome-dialog';
   dialog.setAttribute('aria-labelledby', 'welcome-title');
   document.body.append(dialog);
-  const draft = {name:existing?.name || '', method:existing?.method || 'due',
+  const draft = {name:existing?.name || '', method:existing?.method || 'due', detail:existing?.detail || '',
     dates:{due:existing?.dueDate || '', period:existing?.method === 'period' ? existing.date : ''},
     cycle:existing?.cycle || 28, weeks:0, days:0};
-  const methods = [['due','ПДР определил врач'],['period','По последним месячным'],['term','Я знаю срок в неделях']];
+  const methods = [['due','ПДР определил врач'],['period','По последним месячным'],['term','Я знаю срок в неделях'],
+    ['unknown','Не знаю'],['other','Другое']];
   const slides = ['intro','baby','journal','name','method','dates','review'];
   let step = 0;
   let profile;
@@ -118,7 +142,9 @@ export function showWelcome(onComplete, existing) {
       <p>${t('Однажды вы откроете дневник и вспомните, как всё начиналось. Какое имя вы хотите видеть в приветствии?')}</p>
       <label>${t('Как к вам обращаться')}<input name="name" autocomplete="given-name" maxlength="40" value="${escapeHTML(draft.name)}" placeholder="${t('Имя, по желанию')}"></label>`;
     if (page === 'method') return `${heading(t('С чего начнём отсчёт?'))}<p>${t('Если врач уже определил ПДР, укажите её.')}</p>
-      ${methods.map(([key,label]) => `<label class="method-tile"><input type="radio" name="method" value="${key}"${draft.method === key ? ' checked' : ''}>${t(label)}</label>`).join('')}`;
+      <fieldset class="welcome-methods" aria-labelledby="welcome-title">
+        ${methods.map(([key,label]) => `<label class="method-tile"><input type="radio" name="method" value="${key}"${draft.method === key ? ' checked' : ''}>${t(label)}</label>`).join('')}
+      </fieldset>`;
     if (page === 'dates') return dateCard(draft);
     return reviewStep(profile);
   }
@@ -127,13 +153,14 @@ export function showWelcome(onComplete, existing) {
     const page = slides[step];
     dialog.lang = getLanguage();
     const options = languages.map(([code,label]) => `<option value="${code}" lang="${code}"${code === dialog.lang ? ' selected' : ''}>${label}</option>`).join('');
-    const dots = slides.map((_,i) => `<i class="${step === i ? 'active' : ''}"></i>`).join('');
+    const visibleSlides = draft.method === 'unknown' ? slides.filter((slide) => slide !== 'dates') : slides;
+    const dots = visibleSlides.map((slide) => `<i class="${page === slide ? 'active' : ''}"></i>`).join('');
     dialog.innerHTML = `<section class="welcome-panel" data-slide="${page}">
       <header class="welcome-header">
         <span class="welcome-brand"><img src="./icons/icon.svg" width="32" height="32" alt="">${appName()}</span>
         <select id="welcome-language" aria-label="${t('Язык приложения')}">${options}</select>
       </header>
-      <div class="slide-dots" role="img" aria-label="${t('Шаг {step} из {total}',{step:step+1,total:slides.length})}">${dots}</div>
+      <div class="slide-dots" role="img" aria-label="${t('Шаг {step} из {total}',{step:visibleSlides.indexOf(page)+1,total:visibleSlides.length})}">${dots}</div>
       <form class="welcome-form" id="welcome-form">
         <div class="welcome-content" style="--direction:${direction}">${content(page)}</div>
         <p class="welcome-error" role="alert" hidden></p>
@@ -160,6 +187,15 @@ export function showWelcome(onComplete, existing) {
     render(direction);
   }
 
+  function moveBack() {
+    const skipsDates = slides[step] === 'review' && draft.method === 'unknown';
+    move(step - (skipsDates ? 2 : 1));
+  }
+
+  function undatedProfile(method, detail = '') {
+    return { name: draft.name, method, detail, dueDate: '', date: '', cycle: 28 };
+  }
+
   dialog.oninput = ({target}) => {
     const {name,value} = target;
     if (name === 'date') draft.dates[draft.method] = value;
@@ -184,8 +220,19 @@ export function showWelcome(onComplete, existing) {
     }
     const fields = new FormData(form);
     if (page === 'name') draft.name = fields.get('name').trim();
-    if (page === 'method') draft.method = fields.get('method');
+    if (page === 'method') {
+      draft.method = fields.get('method');
+      if (draft.method === 'unknown') {
+        profile = undatedProfile('unknown');
+        return move(step + 2);
+      }
+    }
     if (page === 'dates') {
+      if (draft.method === 'other') {
+        draft.detail = fields.get('detail').trim();
+        profile = undatedProfile('other', draft.detail);
+        return move(step + 1);
+      }
       const today = todayISO();
       const method = draft.method === 'period' ? 'period' : 'due';
       const cycle = method === 'period' ? Number(fields.get('cycle')) : 28;
@@ -204,7 +251,7 @@ export function showWelcome(onComplete, existing) {
     if (!button) return;
     if (button.hasAttribute('data-welcome-skip')) dialog.close();
     if (button.hasAttribute('data-skip-story')) move(stories.length);
-    if (button.hasAttribute('data-welcome-back')) move(step-1);
+    if (button.hasAttribute('data-welcome-back')) moveBack();
   };
   let touch;
   dialog.addEventListener('touchstart', event => {
@@ -217,7 +264,7 @@ export function showWelcome(onComplete, existing) {
     const dy = end.clientY-touch.clientY;
     touch = null;
     if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy)*1.6) return;
-    if (dx > 0 && step) move(step-1);
+    if (dx > 0 && step) moveBack();
     if (dx < 0 && slides[step] !== 'review') dialog.querySelector('form').requestSubmit();
   }, {passive:true});
   const closed = new Promise(resolve => {

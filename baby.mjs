@@ -12,7 +12,7 @@ function measurement(label, value) {
   return `<div><dt>${t(label)}</dt><dd>${esc(value)}</dd></div>`;
 }
 
-export function babyCard(number, compact = false) {
+export function babyCard(number, summary = '') {
   const language = getLanguage();
   const milestone = getMilestone(number, language);
   const growth = getGrowth(number, language);
@@ -36,16 +36,29 @@ export function babyCard(number, compact = false) {
   ].join('');
   const detail = milestone?.week === number && milestone.description
     ? `<p class="baby-detail">${esc(milestone.description)}</p>` : '';
-  const tip = !compact && milestone?.week === number
+  const tip = milestone?.week === number
     ? `<div class="development-tip"><strong>${t('Совет на этот срок')}</strong><p>${esc(milestone.tip)}</p>${source(milestone.tipSource, 'Совет')}</div>` : '';
-  return `<section class="panel development baby-card${compact ? ' compact' : ''}">
+  if (summary) {
+    return `<section class="development nest">
+      <div class="nest-head">${summary}</div>
+      <div class="nest-art">${image || early}</div>
+      ${comparison}
+      ${measures}
+      <a class="explore" href="#weeks">${t('Развитие по неделям')} <span>→</span></a>
+    </section>
+    <div class="insights">
+      <details class="mother" open><summary>${t('Что происходит с мамой')}</summary><p>${esc(mother.text)}</p></details>
+      ${tip ? `<details><summary>${t('Совет на этот срок')}</summary><p>${esc(milestone.tip)}</p>${source(milestone.tipSource, 'Совет')}</details>` : ''}
+    </div>`;
+  }
+  return `<section class="panel development baby-card">
     <div class="baby-summary">${image}<div>
       <span class="overline">${t('Неделя {week} · ориентировочно', {week:number})}</span>
       ${early}${comparison}${measures}
     </div></div>
-    ${compact ? '' : detail}
+    ${detail}
     <div class="mother"><h2>${t('Что происходит с мамой')}</h2><p>${esc(mother.text)}</p></div>
-    ${compact ? '' : `<div class="development-sources">${sources}</div>${tip}`}
+    <div class="development-sources">${sources}</div>${tip}
   </section>`;
 }
 
@@ -69,12 +82,36 @@ export function openPortrait(button) {
       <button class="icon-button" aria-label="${t('Следующая неделя')}">›</button>
     </div>
     <input type="range" min="3" max="42" aria-label="${t('Выбрать неделю')}">
-    <footer><button class="icon-button" aria-label="${t('Уменьшить')}">−</button>
+    <footer><button class="play-growth">${t('Смотреть рост')}</button><button class="icon-button" aria-label="${t('Уменьшить')}">−</button>
     <output>100%</output><button class="icon-button" aria-label="${t('Увеличить')}">＋</button></footer>`;
   const frame = dialog.querySelector('.portrait-frame');
-  const [close, prev, next, minus, plus] = dialog.querySelectorAll('button');
+  const [close, prev, next, play, minus, plus] = dialog.querySelectorAll('button');
   const slider = dialog.querySelector('input');
   const image = frame.firstElementChild;
+  let playback;
+  let pausedAt;
+  function pause() {
+    if (!playback) return;
+    clearInterval(playback);
+    playback = null;
+    pausedAt = week;
+    play.textContent = t('Смотреть рост');
+  }
+  play.onclick = () => {
+    if (playback) return pause();
+    showWeek(week === pausedAt && week < 42 ? week : 3);
+    play.textContent = t('Пауза');
+    playback = setInterval(() => {
+      showWeek(week + 1);
+      if (week === 42) pause();
+    }, 850);
+  };
+  dialog.addEventListener('pointerdown', event => {
+    if (event.target !== play) pause();
+  });
+  dialog.addEventListener('keydown', event => {
+    if (event.target !== play) pause();
+  });
   let scale = 1;
   function zoom(next) {
     const x = (frame.scrollLeft + frame.clientWidth / 2) / scale;
@@ -129,7 +166,10 @@ export function openPortrait(button) {
   minus.onclick = () => zoom(scale - 0.5);
   plus.onclick = () => zoom(scale + 0.5);
   frame.firstElementChild.onclick = () => zoom(scale === 1 ? 2 : 1);
-  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  dialog.addEventListener('close', () => {
+    pause();
+    dialog.remove();
+  }, {once:true});
   document.body.append(dialog);
   dialog.showModal();
   showWeek(week);

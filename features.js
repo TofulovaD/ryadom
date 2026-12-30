@@ -7,6 +7,8 @@ const moods = {
   anxious: 'Тревожно',
   tired: 'Устала',
   sad: 'Грустно',
+  unknown: 'Не знаю',
+  other: 'Другое',
 };
 const symptoms = {
   nausea: 'Тошнота',
@@ -17,6 +19,8 @@ const symptoms = {
   swelling: 'Отёчность',
   'appetite-change': 'Изменение аппетита',
   'sleep-problems': 'Проблемы со сном',
+  unknown: 'Не знаю',
+  other: 'Другое',
 };
 const essentials = [
   ['birth-documents', 'Собрать документы для роддома'],
@@ -32,6 +36,8 @@ const translations = {
   'Тревожно': ['Anxious', 'Тривожно'],
   'Устала': ['Tired', 'Втомлена'],
   'Грустно': ['Sad', 'Сумно'],
+  'Не знаю': ['Not sure', 'Не знаю'],
+  'Другое': ['Other', 'Інше'],
   'Тошнота': ['Nausea', 'Нудота'],
   'Усталость': ['Fatigue', 'Втома'],
   'Изжога': ['Heartburn', 'Печія'],
@@ -53,7 +59,9 @@ const translations = {
   'Новая запись': ['New entry', 'Новий запис'],
   'Дата': ['Date', 'Дата'],
   'Настроение': ['Mood', 'Настрій'],
-  'Не выбрано': ['Select a mood', 'Оберіть настрій'],
+  'Не указывать': ['Skip mood', 'Не вказувати'],
+  'Другое настроение (необязательно)': ['Other mood (optional)', 'Інший настрій (необов’язково)'],
+  'Другие симптомы (необязательно)': ['Other symptoms (optional)', 'Інші симптоми (необов’язково)'],
   'Самочувствие': ['Symptoms', 'Самопочуття'],
   'Вес, кг': ['Weight, kg', 'Вага, кг'],
   'Например, 64,5': ['E.g. 64.5', 'Наприклад, 64,5'],
@@ -139,12 +147,26 @@ function ft(source, values = {}) {
   return translation.replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match);
 }
 
+const otherPrefix = 'other:';
+
 function optionId(options, value) {
+  if (value.startsWith(otherPrefix)) return 'other';
   return Object.entries(options).find(([id, label]) => id === value || label === value)?.[0] ?? value;
+}
+
+function otherText(value) {
+  return value.startsWith(otherPrefix) ? value.slice(otherPrefix.length) : '';
+}
+
+function encodeOption(value, customText) {
+  const text = customText.trim();
+  return value === 'other' && text ? otherPrefix + text : value;
 }
 
 function optionLabel(options, value) {
   const label = options[optionId(options, value)];
+  const details = otherText(value);
+  if (details) return `${ft('Другое')} — ${details}`;
   return typeof label === 'string' ? ft(label) : value;
 }
 
@@ -235,6 +257,24 @@ function advice(message, url) {
   </aside>`;
 }
 
+function diaryChoices({ name, label, options, otherLabel, multiple = false }) {
+  const choices = Object.entries(options);
+  if (!multiple) choices.unshift(['', 'Не указывать']);
+  return `<fieldset class="diary-choices">
+    <legend>${ft(label)}</legend>
+    <div class="diary-choices-list">
+      ${choices.map(([id, title]) => `<label class="diary-choice">
+        <input type="${multiple ? 'checkbox' : 'radio'}" name="${name}" value="${id}"${id ? '' : ' checked'}>
+        <span>${ft(title)}</span>
+      </label>`).join('')}
+    </div>
+    <label class="feature-field" hidden>
+      ${ft(otherLabel)}
+      <input type="text" name="${name}Other" maxlength="150">
+    </label>
+  </fieldset>`;
+}
+
 function diaryPage({ diary }) {
   const today = localDateKey();
   const { date, weight } = localeFormats();
@@ -247,16 +287,8 @@ function diaryPage({ diary }) {
       <label class="feature-field">${ft('Дата')}
         <input type="date" name="date" value="${today}" max="${today}" required>
       </label>
-      <label class="feature-field">${ft('Настроение')}
-        <select name="mood">
-          <option value="">${ft('Не выбрано')}</option>
-          ${Object.entries(moods).map(([id, mood]) => `<option value="${id}">${ft(mood)}</option>`).join('')}
-        </select>
-      </label>
-      <fieldset class="feature-symptoms">
-        <legend>${ft('Самочувствие')}</legend>
-        ${Object.entries(symptoms).map(([id, symptom]) => `<label class="feature-chip"><input type="checkbox" name="symptoms" value="${id}"><span>${ft(symptom)}</span></label>`).join('')}
-      </fieldset>
+      ${diaryChoices({ name: 'mood', label: 'Настроение', options: moods, otherLabel: 'Другое настроение (необязательно)' })}
+      ${diaryChoices({ name: 'symptoms', label: 'Самочувствие', options: symptoms, otherLabel: 'Другие симптомы (необязательно)', multiple: true })}
       <label class="feature-field">${ft('Вес, кг')}
         <input type="number" name="weight" inputmode="decimal" min="0.01" step="0.01" placeholder="${ft('Например, 64,5')}">
       </label>
@@ -488,6 +520,15 @@ function bindDiary(root, state, persist) {
   const feedback = form.querySelector('[data-diary-feedback]');
   const cancel = form.querySelector('[data-diary-cancel]');
   const title = form.querySelector('[data-diary-title]');
+  const moodOther = fields.namedItem('moodOther');
+  const symptomsOther = fields.namedItem('symptomsOther');
+  const moodChoices = [...form.querySelectorAll('[name="mood"]')];
+  const symptomChoices = [...form.querySelectorAll('[name="symptoms"]')];
+  const showOtherFields = () => {
+    moodOther.parentElement.hidden = fields.namedItem('mood').value !== 'other';
+    symptomsOther.parentElement.hidden = !symptomChoices.some((choice) => choice.value === 'other' && choice.checked);
+  };
+  form.addEventListener('change', showOtherFields);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -498,8 +539,8 @@ function bindDiary(root, state, persist) {
       id: existing?.id ?? newId(),
       createdAt: existing?.createdAt ?? Date.now(),
       date: data.get('date'),
-      mood: data.get('mood'),
-      symptoms: data.getAll('symptoms'),
+      mood: encodeOption(data.get('mood'), moodOther.value),
+      symptoms: data.getAll('symptoms').map((symptom) => encodeOption(symptom, symptomsOther.value)),
       weight: data.get('weight') ? fields.namedItem('weight').valueAsNumber : null,
       note: data.get('note').trim(),
     };
@@ -521,6 +562,7 @@ function bindDiary(root, state, persist) {
     title.textContent = ft('Новая запись');
     cancel.hidden = true;
     feedback.hidden = true;
+    showOtherFields();
   });
 
   for (const button of root.querySelectorAll('[data-edit]')) {
@@ -528,16 +570,20 @@ function bindDiary(root, state, persist) {
       const entry = state.diary.find((item) => item.id === button.dataset.edit);
       fields.namedItem('entryId').value = entry.id;
       fields.namedItem('date').value = entry.date;
-      fields.namedItem('mood').value = optionId(moods, entry.mood);
+      const selectedMood = optionId(moods, entry.mood);
+      fields.namedItem('mood').value = moodChoices.some((choice) => choice.value === selectedMood) ? selectedMood : '';
+      moodOther.value = otherText(entry.mood);
       fields.namedItem('weight').value = entry.weight ?? '';
       fields.namedItem('note').value = entry.note;
       const selectedSymptoms = entry.symptoms.map((symptom) => optionId(symptoms, symptom));
-      for (const checkbox of form.querySelectorAll('[name="symptoms"]')) {
+      for (const checkbox of symptomChoices) {
         checkbox.checked = selectedSymptoms.includes(checkbox.value);
       }
+      symptomsOther.value = otherText(entry.symptoms.find((symptom) => symptom.startsWith(otherPrefix)) ?? '');
       title.textContent = ft('Изменить запись');
       cancel.hidden = false;
       feedback.hidden = true;
+      showOtherFields();
       fields.namedItem('date').focus({ preventScroll: true });
       form.scrollIntoView({ block: 'start' });
     });

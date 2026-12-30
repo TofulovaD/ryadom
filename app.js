@@ -90,19 +90,27 @@ function toolCard(tab, title, copy, symbol) {
 function home() {
   const today = todayISO();
   const profile = state.profile;
-  const term = profile && pregnancyAt(profile.dueDate, today);
+  const term = profile?.dueDate ? pregnancyAt(profile.dueDate, today) : null;
   const upcoming = state.appointments.filter(item => item.date >= today).sort(appointmentOrder)[0];
   const greeting = profile?.name ? t('Привет, {name}!', { name: esc(profile.name) }) : t('Ваше пространство ожидания');
   const showBaby = term && term.weeks >= 0 && term.weeks <= 42;
-  const detail = term
-    ? '<div class="hero-term"><strong>' + term.weeks + '</strong> ' + t('нед.') + ' <strong>' + term.days + '</strong> ' + t('дн.') + '</div><div class="progress" role="progressbar" aria-label="' + t('Срок до ПДР') + '" aria-valuenow="' + Math.round(term.progress * 100) + '"><i style="width:' + term.progress * 100 + '%"></i></div><p>' + t(term.remaining > 0 ? 'До ПДР · {days} дн.' : term.remaining === 0 ? 'ПДР сегодня' : 'После ПДР · {days} дн.', { days: Math.abs(term.remaining) }) + '</p><a class="button" href="#weeks">' + t('По неделям') + ' ' + icon('arrow') + '</a>'
-    : '<h2>' + t('Маленькие шаги к большой встрече') + '</h2><p>' + t('Укажите предполагаемую дату родов или дату последних месячных, чтобы видеть свой срок.') + '</p><a class="button" href="#settings">' + t('Указать срок') + ' ' + icon('arrow') + '</a>';
+  const remaining = term && t(term.remaining > 0 ? 'До ПДР · {days} дн.' : term.remaining === 0 ? 'ПДР сегодня' : 'После ПДР · {days} дн.', {days: Math.abs(term.remaining)});
+  const summary = term && `<div class="hero-term"><strong>${term.weeks}</strong> ${t('нед.')} <strong>${term.days}</strong> ${t('дн.')}</div>
+    <div class="countdown">${remaining}<progress value="${term.progress}" max="1" aria-label="${t('Срок до ПДР')}"></progress></div>`;
+  const welcome = `<section class="hero"><div class="hero-copy"><h2>${t('Маленькие шаги к большой встрече')}</h2>
+    <p>${t('Укажите предполагаемую дату родов или дату последних месячных, чтобы видеть свой срок.')}</p>
+    <a class="button" href="#settings">${t('Указать срок')} ${icon('arrow')}</a></div><img src="./hero.webp" alt=""></section>`;
+  const preparation = [['checklist','Список дел',state.checklist],['bag','Сумка в роддом',state.bag]].map(([tab,label,items]) => {
+    const done = items.filter(item => item.done).length;
+    return `<a href="#${tab}"><span>${t(label)}</span><b>${done} / ${items.length}</b>
+      <progress value="${done}" max="${items.length || 1}" aria-label="${t(label)}"></progress></a>`;
+  }).join('');
   return pageTitle(greeting, term ? t('{number}-й триместр · ПДР {date}', { number: term.trimester, date: formatDate(profile.dueDate, { day: 'numeric', month: 'long' }) }) : t('Календарь, заметки и подготовка к рождению.')) +
-    '<section class="hero"><div class="hero-copy">' + detail + '</div><img src="./hero.webp" alt="" width="420" height="490" fetchpriority="high"></section>' +
-    (showBaby ? '<div class="section-head"><h2>' + t('Развитие малыша') + '</h2><a href="#weeks">' + t('По неделям') + ' ' + icon('arrow') + '</a></div>' + babyCard(term.weeks, true) : '') +
-    '<div class="section-head"><h2>' + t('Быстрые действия') + '</h2></div><div class="tool-grid">' +
-    toolCard('diary', 'Запись в дневник', 'Самочувствие и заметки', 'book') +
-    toolCard(...tools[1]) + toolCard(...tools[2]) + '</div>' +
+    (showBaby ? babyCard(term.weeks,summary) : welcome) +
+    '<div class="section-head"><h2>' + t('Быстрые действия') + '</h2><a href="#tools">' + t('Все инструменты') + '</a></div><div class="tool-grid shortcuts">' +
+    toolCard('diary', 'Дневник', 'Самочувствие и заметки', 'book') +
+    toolCard(...tools[1]) + toolCard(...tools[2]) + toolCard(...tools[4]) + '</div>' +
+    '<div class="section-head"><h2>' + t('Подготовка к встрече') + '</h2></div><div class="preparation">' + preparation + '</div>' +
     '<div class="section-head"><h2>' + t('Ближайшая запись') + '</h2><a href="#calendar">' + t('В календарь') + ' ' + icon('arrow') + '</a></div>' +
     '<section class="panel upcoming"><span class="tool-icon">' + icon('calendar') + '</span><div>' +
     (upcoming ? '<strong>' + esc(upcoming.title) + '</strong><p>' + formatDate(upcoming.date, { day: 'numeric', month: 'long' }) + (upcoming.time ? ' · ' + esc(upcoming.time) : '') + '</p>' : '<strong>' + t('Записей пока нет') + '</strong><p>' + t('Добавьте приём, обследование или другое событие.') + '</p>') + '</div></section>';
@@ -134,7 +142,7 @@ function calendar() {
 
 function weeks() {
   const weekNotes = getWeekNotes(getLanguage());
-  const term = state.profile && pregnancyAt(state.profile.dueDate);
+  const term = state.profile?.dueDate ? pregnancyAt(state.profile.dueDate) : null;
   const current = term ? Math.min(42, Math.max(0, term.weeks)) : null;
   const number = week ?? current ?? 0;
   const note = weekNotes[number];
@@ -156,11 +164,12 @@ function settings() {
         <h2>${t('Моя беременность')}</h2><button class="text-btn" type="button" id="replay">${t('Пройти знакомство заново')}</button>
         <form id="profile" class="form">
           <label>${t('Как к вам обращаться')}<input name="name" maxlength="40" autocomplete="given-name" placeholder="${t('Имя, по желанию')}" value="${esc(profile?.name || '')}"></label>
-          <label>${t('Способ расчёта')}<select name="method"><option value="due">${t('ПДР определил врач')}</option><option value="period"${method === 'period' ? ' selected' : ''}>${t('По последним месячным')}</option></select></label>
+          <label>${t('Способ расчёта')}<select name="method">${[['due','ПДР определил врач'],['period','По последним месячным'],['unknown','Я не знаю'],['other','Другое']].map(([key,label]) => `<option value="${key}"${method === key ? ' selected' : ''}>${t(label)}</option>`).join('')}</select></label>
+          <label id="profile-detail">${t('Свой ответ')}<input name="detail" maxlength="160" value="${esc(profile?.detail || '')}"></label>
           <label id="profile-date"><span>${t(method === 'due' ? 'Предполагаемая дата родов' : 'Первый день последних месячных')}</span><input type="date" name="date" required value="${esc(profile?.date || '')}"></label>
           <label id="cycle"${method === 'due' ? ' hidden' : ''}>${t('Длина цикла в днях')}<input type="number" inputmode="numeric" name="cycle" min="20" max="45" value="${profile?.cycle || 28}"></label>
           <p class="muted">${t('Если врач уже определил ПДР, укажите её.')} <a href="https://www.nhs.uk/pregnancy/finding-out/due-date-calculator/" target="_blank" rel="noopener noreferrer">${t('Как рассчитывается ПДР ↗')}</a></p>
-          <button class="button">${t('Сохранить срок')}</button>
+          <button class="button">${t('Сохранить')}</button>
         </form>
       </section>
       <section class="panel">
@@ -236,10 +245,16 @@ function bindSettings() {
   const methodInput = form.elements.method;
   methodInput.onchange = () => {
     const period = methodInput.value === 'period';
+    const dated = period || methodInput.value === 'due';
+    dateInput.disabled = !dated;
+    main.querySelector('#profile-date').hidden = !dated;
+    main.querySelector('#profile-detail').hidden = methodInput.value !== 'other';
+    form.elements.cycle.disabled = !period;
     document.querySelector('#profile-date span').textContent = t(period ? 'Первый день последних месячных' : 'Предполагаемая дата родов');
     document.querySelector('#cycle').hidden = !period;
     dateInput.value = state.profile?.method === methodInput.value ? state.profile.date : '';
   };
+  methodInput.onchange();
   main.querySelector('#app-language').onchange = event => {
     applyLanguage(event.target.value);
     main.querySelector('#app-language').focus();
@@ -249,6 +264,13 @@ function bindSettings() {
     const name = form.elements.name.value.trim();
     const date = dateInput.value;
     const method = methodInput.value;
+    if (method === 'unknown' || method === 'other') {
+      state.profile = { name, method, date:'', dueDate:'', cycle:28, detail:method === 'other' ? form.elements.detail.value.trim() : '' };
+      week = null;
+      if (save()) message('Данные сохранены.');
+      location.hash = 'home';
+      return;
+    }
     const cycle = method === 'period' ? Number(form.elements.cycle.value) : 28;
     const today = todayISO();
     if (!Number.isFinite(dayNumber(date))) return message('Введите дату.');
@@ -312,9 +334,13 @@ function validateBackup(backup) {
   const list = (items, valid) => Array.isArray(items) && items.every(item => item && valid(item));
   const record = item => text(item.id) && timestamp(item.startedAt) && timestamp(item.endedAt);
   const profile = data.profile;
-  if (profile !== null && (!profile || !text(profile.name) || !date(profile.dueDate) || !date(profile.date) ||
-      !['due', 'period'].includes(profile.method) || !Number.isInteger(profile.cycle) ||
-      profile.cycle < 20 || profile.cycle > 45)) throw new Error('Invalid profile');
+  if (profile !== null) {
+    const dated = ['due','period'].includes(profile?.method) && date(profile.date) && date(profile.dueDate);
+    const pending = ['unknown','other'].includes(profile?.method) && !profile.date && !profile.dueDate &&
+      text(profile.detail) && profile.detail.length <= 160;
+    if ((!dated && !pending) || !text(profile.name) || !Number.isInteger(profile.cycle) ||
+        profile.cycle < 20 || profile.cycle > 45) throw new Error('Invalid profile');
+  }
   if (!list(data.appointments, item => date(item.date) && [item.id, item.title, item.time, item.notes].every(text)) ||
       !list(data.diary, item => date(item.date) && timestamp(item.createdAt) && [item.id, item.mood, item.note].every(text) &&
         Array.isArray(item.symptoms) && item.symptoms.every(text) && (item.weight === null || Number.isFinite(item.weight))) ||
