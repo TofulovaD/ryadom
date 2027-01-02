@@ -1,6 +1,8 @@
 import { dayNumber, todayISO, addDays, formatDate as localizedDate, dueFromPeriod, pregnancyAt, escapeHTML as esc, calendarMonth, shiftMonth } from './core.mjs';
-import { renderFeature, bindFeature, createFeatureState } from './features.js';
-import { getWeekNotes, guideSource } from './weeks.mjs';
+import { renderFeature, bindFeature, createFeatureState, checklistTitle } from './features.js';
+import { getWeekNotes } from './weeks.mjs';
+import { downloadReminder, dueAlerts, readReminders, reminderFields, validReminders } from './reminders.mjs';
+import { readPhotoAlbum, migratePhotoAlbum, exportPhotoAlbum, replacePhotoAlbum } from './photos.mjs';
 import { babyCard, openPortrait } from './baby.mjs';
 import { showWelcome } from './welcome.mjs';
 import { birthPlanFields, bindExtra, createExtraState, extraLimits, hospitalBagGroups, isJournalPhotoSource, renderExtra } from './extras.mjs';
@@ -38,7 +40,9 @@ const iconPaths = {
   seed: '<path d="M20 4c-9 0-14 3-14 9a5 5 0 0 0 5 5c6 0 9-5 9-14ZM4 20l9-10"/>',
 };
 const icon = name => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' + iconPaths[name] + '</svg>';
-const baseState = () => ({ profile: null, appointments: [], ...createFeatureState(), ...createExtraState() });
+const markers = { sex:'Секс', protected:'С защитой', unprotected:'Без защиты', orgasm:'Оргазм', sleep:'Сон', walk:'Прогулка' };
+const baseState = () => ({ profile: null, appointments: [], dailyMarks:{}, ...createFeatureState(), ...createExtraState() });
+let albumReady = false;
 const extraTabs = ['album', 'birthplan', 'bag'];
 const main = document.querySelector('#content');
 const status = document.querySelector('#status');
@@ -64,14 +68,31 @@ function message(text) {
   statusTimer = setTimeout(() => { status.hidden = true; }, 5500);
 }
 
-function save() {
+function save(data = state) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
+    const stored = albumReady ? {...data, photos:undefined} : data;
+    localStorage.setItem(storageKey, JSON.stringify(stored));
     return true;
   } catch {
     message('Не удалось сохранить данные. Сделайте резервную копию в настройках.');
     return false;
   }
+}
+
+function scheduledEntries() {
+  const tasks = state.checklist.filter(item => item.date).map(item => ({
+    ...item, title:checklistTitle(item), time:'09:00', task:true,
+  }));
+  return [...state.appointments, ...tasks].sort(appointmentOrder);
+}
+
+const seenAlerts = new Set();
+function checkAlerts() {
+  if (document.hidden) return;
+  const fresh = dueAlerts(scheduledEntries()).filter(item => !seenAlerts.has(item.key));
+  if (!fresh.length) return;
+  fresh.forEach(item => seenAlerts.add(item.key));
+  message(t('Напоминания') + ' · ' + fresh.map(item => item.text).join(' / '));
 }
 
 function currentTab() {
@@ -91,7 +112,7 @@ function home() {
   const today = todayISO();
   const profile = state.profile;
   const term = profile?.dueDate ? pregnancyAt(profile.dueDate, today) : null;
-  const upcoming = state.appointments.filter(item => item.date >= today).sort(appointmentOrder)[0];
+  const upcoming = scheduledEntries().find(item => !item.done && item.date >= today);
   const greeting = profile?.name ? t('Привет, {name}!', { name: esc(profile.name) }) : t('Ваше пространство ожидания');
   const showBaby = term && term.weeks >= 0 && term.weeks <= 42;
   const remaining = term && t(term.remaining > 0 ? 'До ПДР · {days} дн.' : term.remaining === 0 ? 'ПДР сегодня' : 'После ПДР · {days} дн.', {days: Math.abs(term.remaining)});
@@ -123,19 +144,27 @@ function appointmentOrder(first, second) {
 function calendar() {
   const editing = state.appointments.find(item => item.id === editAppointmentId);
   const appointments = state.appointments.filter(item => item.date === selectedDate).sort(appointmentOrder);
-  const datesWithEvents = new Set(state.appointments.map(item => item.date));
+  const datesWithEvents = new Set(scheduledEntries().map(item => item.date));
+  const tasks = state.checklist.filter(item => item.date === selectedDate);
+  const marks = state.dailyMarks[selectedDate] || [];
   const today = todayISO();
   const grid = calendarMonth(month).map(date => {
-    const marked = datesWithEvents.has(date) || state.profile?.dueDate === date;
+    const marked = datesWithEvents.has(date) || state.profile?.dueDate === date || state.dailyMarks[date]?.length;
     return '<button type="button" class="day' + (date.startsWith(month) ? '' : ' outside') + (date === today ? ' current' : '') + '" data-date="' + date + '" aria-pressed="' + (date === selectedDate) + '" aria-label="' + formatDate(date) + (marked ? t(', есть событие') : '') + '">' + Number(date.slice(-2)) + (marked ? '<i></i>' : '') + '</button>';
   }).join('');
-  const events = appointments.map(item => '<li class="event"><div><strong>' + esc(item.title) + '</strong>' + (item.time ? '<span>' + esc(item.time) + '</span>' : '') + (item.notes ? '<p>' + esc(item.notes) + '</p>' : '') + '</div><button class="text-btn" type="button" data-edit="' + esc(item.id) + '">' + t('Изменить') + '</button></li>').join('');
+  const events = appointments.map(item => `<li class="event"><div><strong>${esc(item.title)}</strong>
+    <span>${esc(item.time || '')}</span><p>${esc(item.notes)}</p>
+    <button class="text-btn" type="button" data-ics="${esc(item.id)}">${t('В Календарь iPhone')}</button></div>
+    <button class="text-btn" type="button" data-edit="${esc(item.id)}">${t('Изменить')}</button></li>`).join('');
   const dayLabels = Array.from({ length: 7 }, (_, index) => formatDate(addDays('2026-01-05', index), { weekday: 'short' }));
   return pageTitle(t('Календарь'), t('Приёмы, обследования и личные планы.')) +
     '<div class="calendar-layout"><section class="panel calendar"><div class="calendar-head"><button type="button" class="icon-button" data-month="-1" aria-label="' + t('Предыдущий месяц') + '">' + icon('back') + '</button><h2>' + formatDate(month + '-01', { month: 'long', year: 'numeric' }) + '</h2><button type="button" class="icon-button" data-month="1" aria-label="' + t('Следующий месяц') + '">' + icon('next') + '</button></div><div class="calendar-grid">' + dayLabels.map(day => '<span>' + day + '</span>').join('') + grid + '</div><button type="button" class="text-btn" id="go-today">' + t('К сегодняшнему дню') + '</button></section>' +
     '<section class="panel event-panel"><h2>' + formatDate(selectedDate, { day: 'numeric', month: 'long' }) + '</h2>' +
     (state.profile?.dueDate === selectedDate ? '<p class="tag">' + t('Предполагаемая дата родов') + '</p>' : '') +
-    (events ? '<ul class="event-list">' + events + '</ul>' : '<p class="muted">' + t('На этот день записей нет.') + '</p>') +
+    `<div class="daily-marks"><h3>${t('Отметки за день')}</h3>${Object.entries(markers).map(([key,label]) => `<button type="button" data-mark="${key}" aria-pressed="${marks.includes(key)}">${t(label)}</button>`).join('')}</div>
+    ${tasks.map(task => `<label class="feature-check"><input type="checkbox" data-task="${esc(task.id)}" ${task.done?'checked':''}>${esc(checklistTitle(task))}</label>`).join('')}
+    <a class="text-btn" href="#checklist">${t('Список дел')}</a>` +
+    (events ? '<ul class="event-list">' + events + '</ul>' : tasks.length ? '' : '<p class="muted">' + t('На этот день записей нет.') + '</p>') +
     '<form id="appointment" class="form"><h3>' + t(editing ? 'Изменить запись' : 'Добавить событие') + '</h3><label>' + t('Название') + '<input name="title" placeholder="' + t('Например, приём у врача') + '" required maxlength="100" value="' + esc(editing?.title || '') + '"></label><label>' + t('Время') + '<input name="time" type="time" value="' + esc(editing?.time || '') + '"></label><label>' + t('Заметка') + '<textarea name="notes" rows="2" maxlength="2000">' + esc(editing?.notes || '') + '</textarea></label><div class="form-actions"><button class="button">' + t('Сохранить') + '</button>' +
     (editing ? '<button class="text-btn" id="cancel-event" type="button">' + t('Отмена') + '</button><button class="text-btn danger" id="delete-event" type="button">' + t('Удалить') + '</button>' : '') + '</div></form></section></div>';
 }
@@ -148,11 +177,13 @@ function weeks() {
   const note = weekNotes[number];
 
   return pageTitle(t('По неделям')) +
-    '<section class="panel week"><div class="calendar-head"><button class="icon-button" type="button" data-week="' + (number - 1) + '" aria-label="' + t('Предыдущая неделя') + '"' + (number === 0 ? ' disabled' : '') + '>' + icon('back') + '</button><label class="sr-only" for="week-select">' + t('Выбрать неделю') + '</label><select id="week-select">' +
-    weekNotes.map((_, n) => '<option value="' + n + '"' + (n === number ? ' selected' : '') + '>' + n + ' ' + t('полн. нед.') + (n === current ? t(' · сейчас') : '') + '</option>').join('') +
-    '</select><button class="icon-button" type="button" data-week="' + (number + 1) + '" aria-label="' + t('Следующая неделя') + '"' + (number === 42 ? ' disabled' : '') + '>' + icon('next') + '</button></div></section>' +
+    `<section class="panel week"><div class="calendar-head">
+      <button type="button" class="icon-button" data-week="${number-1}" aria-label="${t('Предыдущая неделя')}" ${number===0?'disabled':''}>${icon('back')}</button>
+      <button type="button" id="week-select" aria-expanded="false" aria-controls="week-options" value="${number}">${t('Неделя {week}',{week:number})} ▾</button>
+      <button type="button" class="icon-button" data-week="${number+1}" aria-label="${t('Следующая неделя')}" ${number===42?'disabled':''}>${icon('next')}</button>
+    </div><div id="week-options" hidden>${weekNotes.map((_,n)=>`<button type="button" data-week="${n}" aria-pressed="${n===number}" class="${n===current?'current':''}">${n}</button>`).join('')}</div></section>` +
     babyCard(number) +
-    '<section class="panel week"><span class="overline">' + t('Подготовка и заметки') + '</span><h2>' + esc(note[0]) + '</h2><p>' + esc(note[1]) + '</p><a class="button" href="#diary">' + t('Открыть дневник') + ' ' + icon('arrow') + '</a></section><a class="source" href="' + guideSource + '" target="_blank" rel="noopener noreferrer">' + t('Развитие беременности по неделям · NHS ↗') + '</a>';
+    '<section class="panel week"><span class="overline">' + t('Подготовка и заметки') + '</span><h2>' + esc(note[0]) + '</h2><p>' + esc(note[1]) + '</p><a class="button" href="#diary">' + t('Открыть дневник') + ' ' + icon('arrow') + '</a></section>';
 }
 
 function settings() {
@@ -168,7 +199,7 @@ function settings() {
           <label id="profile-detail">${t('Свой ответ')}<input name="detail" maxlength="160" value="${esc(profile?.detail || '')}"></label>
           <label id="profile-date"><span>${t(method === 'due' ? 'Предполагаемая дата родов' : 'Первый день последних месячных')}</span><input type="date" name="date" required value="${esc(profile?.date || '')}"></label>
           <label id="cycle"${method === 'due' ? ' hidden' : ''}>${t('Длина цикла в днях')}<input type="number" inputmode="numeric" name="cycle" min="20" max="45" value="${profile?.cycle || 28}"></label>
-          <p class="muted">${t('Если врач уже определил ПДР, укажите её.')} <a href="https://www.nhs.uk/pregnancy/finding-out/due-date-calculator/" target="_blank" rel="noopener noreferrer">${t('Как рассчитывается ПДР ↗')}</a></p>
+          <p class="muted">${t('Если врач уже определил ПДР, укажите её.')}</p>
           <button class="button">${t('Сохранить')}</button>
         </form>
       </section>
@@ -191,6 +222,36 @@ function settings() {
 }
 
 function bindCalendar() {
+  main.querySelectorAll('[data-ics]').forEach(button => button.onclick = () => {
+    downloadReminder(state.appointments.find(item => item.id === button.dataset.ics));
+  });
+  main.querySelectorAll('[data-task]').forEach(box => box.onchange = () => {
+    state.checklist.find(item => item.id === box.dataset.task).done = box.checked;
+    save();
+  });
+  const marks = new Set(state.dailyMarks[selectedDate]);
+  const buttons = main.querySelectorAll('[data-mark]');
+  buttons.forEach(button => button.onclick = () => {
+    const key = button.dataset.mark;
+    if (marks.has(key)) {
+      marks.delete(key);
+      if (key === 'sex') {
+        marks.delete('protected');
+        marks.delete('unprotected');
+      }
+    } else {
+      marks.add(key);
+      if (key === 'protected' || key === 'unprotected') marks.add('sex');
+    }
+    if (marks.size) state.dailyMarks[selectedDate] = [...marks];
+    else delete state.dailyMarks[selectedDate];
+    buttons.forEach(item => item.setAttribute('aria-pressed', marks.has(item.dataset.mark)));
+    const day = main.querySelector('.day[aria-pressed=true]');
+    const marked = marks.size || scheduledEntries().some(item => item.date === selectedDate) || state.profile?.dueDate === selectedDate;
+    if (marked && !day.querySelector('i')) day.append(document.createElement('i'));
+    if (!marked) day.querySelector('i')?.remove();
+    save();
+  });
   const changeDate = date => {
     selectedDate = date;
     month = date.slice(0, 7);
@@ -213,12 +274,14 @@ function bindCalendar() {
     main.querySelector('[name="title"]').focus();
   });
   const form = main.querySelector('#appointment');
+  const edited = state.appointments.find(item => item.id === editAppointmentId);
+  form.querySelector('.form-actions').insertAdjacentHTML('beforebegin', reminderFields(edited?.reminders));
   form.onsubmit = event => {
     event.preventDefault();
     const values = new FormData(form);
     const title = values.get('title').trim();
     if (!title) return message('Введите название события.');
-    const entry = { id: editAppointmentId || crypto.randomUUID(), date: selectedDate, title, time: values.get('time'), notes: values.get('notes').trim() };
+    const entry = { id: editAppointmentId || crypto.randomUUID(), date: selectedDate, title, time: values.get('time'), notes: values.get('notes').trim(), reminders:readReminders(form) };
     const index = state.appointments.findIndex(item => item.id === editAppointmentId);
     if (index >= 0) state.appointments[index] = entry;
     else state.appointments.push(entry);
@@ -285,8 +348,14 @@ function bindSettings() {
     location.hash = 'home';
   };
   main.querySelector('#install-settings').onclick = showInstall;
-  main.querySelector('#export').onclick = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, data: state }, null, 2)], { type: 'application/json' }));
+  main.querySelector('#export').onclick = async () => {
+    let photos;
+    try {
+      photos = albumReady ? await exportPhotoAlbum() : state.photos;
+    } catch {
+      return message('Не удалось открыть фотоальбом.');
+    }
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, data: {...state, photos} })], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'ryadom-' + todayISO() + '.json';
@@ -304,10 +373,7 @@ function bindSettings() {
       const backup = JSON.parse(await file.text());
       const imported = validateBackup(backup);
       if (confirm(t('Заменить текущие данные записями из резервной копии?'))) {
-        state = imported;
-        week = null;
-        if (save()) message('Копия восстановлена.');
-        render();
+        await replaceJournal(imported, 'Копия восстановлена.');
       }
     } catch {
       message('Не удалось загрузить копию. Выберите JSON-файл, экспортированный из «Рядом».');
@@ -315,13 +381,30 @@ function bindSettings() {
       fileInput.value = '';
     }
   };
-  main.querySelector('#reset').onclick = () => {
+  main.querySelector('#reset').onclick = async () => {
     if (!confirm(t('Удалить все записи и настройки с этого устройства?'))) return;
-    state = baseState();
-    week = null;
-    if (save()) message('Данные удалены.');
-    render();
+    await replaceJournal(baseState(), 'Данные удалены.');
   };
+}
+
+async function replaceJournal(next, confirmation) {
+  if (!albumReady) return message('Не удалось открыть фотоальбом.');
+  const layout = document.querySelector('.layout');
+  layout.inert = true;
+  try {
+    if (!save(next)) return;
+    next.photos = await replacePhotoAlbum(next.photos);
+    state = next;
+    week = null;
+    editAppointmentId = null;
+    render();
+    message(confirmation);
+  } catch {
+    save();
+    message('Не удалось открыть фотоальбом.');
+  } finally {
+    layout.inert = false;
+  }
 }
 
 function validateBackup(backup) {
@@ -341,12 +424,18 @@ function validateBackup(backup) {
     if ((!dated && !pending) || !text(profile.name) || !Number.isInteger(profile.cycle) ||
         profile.cycle < 20 || profile.cycle > 45) throw new Error('Invalid profile');
   }
-  if (!list(data.appointments, item => date(item.date) && [item.id, item.title, item.time, item.notes].every(text)) ||
+  const dailyMarks = data.dailyMarks ?? {};
+  if (typeof dailyMarks !== 'object' || Array.isArray(dailyMarks) ||
+      !Object.entries(dailyMarks).every(([day, flags]) => date(day) && Array.isArray(flags) &&
+        flags.every(key => text(key) && Object.hasOwn(markers,key)))) throw new Error('Invalid marks');
+  if (!list(data.appointments, item => date(item.date) && validReminders(item.reminders) && [item.id, item.title, item.time, item.notes].every(text)) ||
       !list(data.diary, item => date(item.date) && timestamp(item.createdAt) && [item.id, item.mood, item.note].every(text) &&
+        (item.moods === undefined || (Array.isArray(item.moods) && item.moods.every(text))) &&
         Array.isArray(item.symptoms) && item.symptoms.every(text) && (item.weight === null || Number.isFinite(item.weight))) ||
       !list(data.kickHistory, item => record(item) && count(item.count)) ||
       !list(data.contractionHistory, record) ||
-      !list(data.checklist, item => text(item.id) && text(item.title) && typeof item.done === 'boolean')) {
+      !list(data.checklist, item => text(item.id) && text(item.title) && typeof item.done === 'boolean' &&
+        (!item.date || date(item.date)) && validReminders(item.reminders))) {
     throw new Error('Invalid entries');
   }
   if ((data.kickSession !== null && (!data.kickSession || !timestamp(data.kickSession.startedAt) || !count(data.kickSession.count))) ||
@@ -361,7 +450,7 @@ function validateBackup(backup) {
         item.title.length <= extraLimits.bagTitle && typeof item.done === 'boolean')) {
     throw new Error('Invalid preparation data');
   }
-  const restored = { ...data, photos, birthPlan, bag };
+  const restored = { ...data, photos, birthPlan, bag, dailyMarks };
   return Object.fromEntries(Object.keys(baseState()).map(key => [key, restored[key]]));
 }
 
@@ -405,14 +494,27 @@ function render() {
   if (tab === 'settings') bindSettings();
   else if (tab === 'calendar') bindCalendar();
   else if (tab === 'weeks') {
-    main.querySelector('#week-select').onchange = event => { week = Number(event.target.value); render(); main.querySelector('#week-select').focus(); };
-    main.querySelectorAll('[data-week]').forEach(button => button.onclick = () => { week = Number(button.dataset.week); render(); main.querySelector('#week-select').focus(); });
-  } else if (extra) bindExtra(tab, main, state, save, render, message);
+    const selector = main.querySelector('#week-select');
+    const options = main.querySelector('#week-options');
+    selector.onclick = () => {
+      options.hidden = !options.hidden;
+      selector.setAttribute('aria-expanded', String(!options.hidden));
+    };
+    main.querySelectorAll('[data-week]').forEach(button => button.onclick = () => {
+      week = Number(button.dataset.week);
+      render();
+    });
+  } else if (tab === 'album' && !albumReady) main.innerHTML = pageTitle(t('Фотоальбом'), t('Не удалось открыть фотоальбом.'));
+  else if (extra) bindExtra(tab, main, state, save, render, message);
   else if (!views[tab]) featureCleanup = bindFeature(tab, main, state, save, render);
 }
 
 document.querySelector('#settings-link').innerHTML = icon('settings');
 document.querySelector('#install').onclick = showInstall;
+document.addEventListener('gesturestart', event => event.preventDefault(), {passive:false});
+document.addEventListener('touchmove', event => {
+  if (event.touches.length > 1) event.preventDefault();
+}, {passive:false});
 document.addEventListener('click', event => {
   const button = event.target.closest('.baby-open');
   if (button) openPortrait(button);
@@ -421,6 +523,7 @@ document.querySelector('.skip').onclick = event => { event.preventDefault(); mai
 window.addEventListener('hashchange', () => {
   week = null;
   render();
+  document.querySelector('.workspace').scrollTop = 0;
   window.scrollTo(0, 0);
   main.focus({ preventScroll: true });
 });
@@ -446,10 +549,22 @@ async function setupJournal() {
 }
 
 async function start() {
+  try {
+    const legacy = state.photos;
+    await migratePhotoAlbum(legacy);
+    state.photos = await readPhotoAlbum();
+    albumReady = true;
+    if (legacy.length) save();
+  } catch {
+    startupMessage = 'Не удалось открыть фотоальбом.';
+  }
   if (!state.profile) await setupJournal();
   else render();
   document.querySelector('.layout').hidden = false;
   if (startupMessage) message(startupMessage);
+  else checkAlerts();
+  setInterval(checkAlerts, 20000);
+  document.addEventListener('visibilitychange', checkAlerts);
 }
 start();
 if ('serviceWorker' in navigator) {

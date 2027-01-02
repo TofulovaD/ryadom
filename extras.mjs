@@ -1,7 +1,9 @@
 import { dayNumber, escapeHTML as esc, formatDate, todayISO } from './core.mjs';
 import { getLanguage, getLocale } from './i18n.mjs';
+import { addPhoto, isJournalPhotoSource, photoLimits, readPhotoAlbum, removePhoto } from './photos.mjs';
 
-export const extraLimits = { photoCount: 20, photoBytes: 1_800_000, caption: 240, plan: 1800, bagTitle: 100, bagCount: 100 };
+export { isJournalPhotoSource };
+export const extraLimits = { ...photoLimits, caption: 240, plan: 1800, bagTitle: 100, bagCount: 100 };
 export const birthPlanFields = ['preferences', 'support', 'contacts', 'notes'];
 export const hospitalBagGroups = ['documents', 'parent', 'baby', 'discharge'];
 
@@ -30,11 +32,14 @@ const translations = {
   'Ваши фотографии': ['Your photos', 'Ваші фотографії'],
   'Здесь появятся добавленные фотографии.': ['Your photos will appear here.', 'Тут з’являться додані фотографії.'],
   'Фото из дневника': ['Journal photo', 'Фото зі щоденника'],
+  'Открыть фото': ['Open photo', 'Відкрити фото'],
+  'Закрыть': ['Close', 'Закрити'],
   '{count} из {max} фото': ['{count} of {max} photos', '{count} із {max} фото'],
   'Сохраняем фото…': ['Saving photo…', 'Зберігаємо фото…'],
   'Фото сохранено.': ['Photo saved.', 'Фото збережено.'],
   'Удалить фото?': ['Delete this photo?', 'Видалити це фото?'],
   'Фото удалено.': ['Photo deleted.', 'Фото видалено.'],
+  'Не удалось удалить фото.': ['Could not delete the photo.', 'Не вдалося видалити фото.'],
   'Альбом заполнен. Удалите фото, чтобы добавить новое.': [
     'The album is full. Delete a photo to add a new one.',
     'Альбом заповнений. Видаліть фото, щоб додати нове.',
@@ -107,11 +112,6 @@ export function createExtraState() {
   };
 }
 
-export function isJournalPhotoSource(source) {
-  return typeof source === 'string' && source.length <= extraLimits.photoBytes
-    && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(source);
-}
-
 function page(title, copy, content) {
   return `<section class="feature-page" aria-label="${t(title)}">
     <header class="feature-heading"><a class="text-link" href="#tools">${t('← Инструменты')}</a>
@@ -120,11 +120,13 @@ function page(title, copy, content) {
 }
 
 function renderAlbum({ photos }) {
-  const cards = photos.filter(({ src, date }) => isJournalPhotoSource(src) && Number.isFinite(dayNumber(date)))
+  const cards = photos.filter(({ src, date }) => (src.startsWith('blob:') || isJournalPhotoSource(src)) && Number.isFinite(dayNumber(date)))
     .sort((a, b) => b.date.localeCompare(a.date)).map(({ id, date, src, caption }) => {
     const formatted = formatDate(date, undefined, getLocale());
     return `<li><figure class="extra-photo">
-      <img class="extra-photo-image" src="${src}" alt="${caption ? '' : t('Фото из дневника')}" loading="lazy">
+      <button type="button" class="extra-photo-open" data-open-photo="${esc(id)}" aria-label="${esc(`${t('Открыть фото')} · ${caption || formatted}`)}">
+        <img class="extra-photo-image" src="${esc(src)}" alt="" loading="lazy">
+      </button>
       <figcaption class="extra-photo-meta"><time datetime="${esc(date)}">${formatted}</time>
         ${caption ? `<p>${esc(caption)}</p>` : ''}
         <button type="button" class="feature-btn feature-btn--secondary" data-delete-photo="${esc(id)}" aria-label="${esc(`${t('Удалить')} · ${caption || formatted}`)}">${t('Удалить')}</button>
@@ -141,7 +143,10 @@ function renderAlbum({ photos }) {
     <section class="feature-card"><h2>${t('Ваши фотографии')}</h2>
       <p class="feature-copy">${t('{count} из {max} фото', { count: photos.length, max: extraLimits.photoCount })}</p>
       ${cards ? `<ul class="extra-photo-grid">${cards}</ul>` : `<p class="feature-copy">${t('Здесь появятся добавленные фотографии.')}</p>`}
-    </section>`);
+    </section>
+    <dialog class="extra-photo-viewer" aria-label="${t('Фото из дневника')}"><form method="dialog">
+      <button class="feature-btn feature-btn--secondary" type="submit">${t('Закрыть')}</button>
+    </form><img alt=""></dialog>`);
 }
 
 function renderPlan({ birthPlan }) {
@@ -188,7 +193,7 @@ async function encodePhoto(file) {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const scale = Math.min(1, 640 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -196,9 +201,9 @@ async function encodePhoto(file) {
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const src = canvas.toDataURL('image/jpeg', 0.78);
-    if (!isJournalPhotoSource(src)) throw new Error('Image encoding failed');
-    return src;
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    if (blob?.type !== 'image/jpeg') throw new Error('Image encoding failed');
+    return blob;
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -227,28 +232,43 @@ function bindAlbum(root, state, save, refresh, message) {
     submit.disabled = true;
     submit.textContent = t('Сохраняем фото…');
     try {
-      const src = await encodePhoto(data.get('photo')).catch(() => null);
+      const blob = await encodePhoto(data.get('photo')).catch(() => null);
       if (!form.isConnected) return;
-      if (!src) return message(t('Не удалось открыть фото. Попробуйте файл JPEG или PNG.'));
-      if (state.photos.reduce((length, photo) => length + photo.src.length, src.length) > extraLimits.photoBytes) return full();
-      const photo = { id: crypto.randomUUID(), date, caption: data.get('caption').trim(), src };
-      if (!persist(state, 'photos', [photo, ...state.photos], save)) {
-        return message(t('Не удалось сохранить фото. Попробуйте выбрать другой снимок или освободить место на устройстве.'));
-      }
+      if (!blob) return message(t('Не удалось открыть фото. Попробуйте файл JPEG или PNG.'));
+      await addPhoto({ id: crypto.randomUUID(), date, caption: data.get('caption').trim(), blob });
+      state.photos = await readPhotoAlbum();
       refresh();
       message(t('Фото сохранено.'));
+    } catch (error) {
+      if (error.name === 'AlbumLimit') full();
+      else message(t('Не удалось сохранить фото. Попробуйте выбрать другой снимок или освободить место на устройстве.'));
     } finally {
       submit.disabled = false;
       submit.textContent = t('Добавить фото');
     }
   });
-  root.querySelectorAll('[data-delete-photo]').forEach((button) => button.addEventListener('click', () => {
+  root.querySelectorAll('[data-delete-photo]').forEach((button) => button.addEventListener('click', async () => {
     if (!confirm(t('Удалить фото?'))) return;
-    const photos = state.photos.filter(({ id }) => id !== button.dataset.deletePhoto);
-    if (!persist(state, 'photos', photos, save)) return;
-    refresh();
-    message(t('Фото удалено.'));
+    button.disabled = true;
+    try {
+      await removePhoto(button.dataset.deletePhoto);
+      state.photos = await readPhotoAlbum();
+      refresh();
+      message(t('Фото удалено.'));
+    } catch {
+      message(t('Не удалось удалить фото.'));
+      button.disabled = false;
+    }
   }));
+  const viewer = root.querySelector('.extra-photo-viewer');
+  const preview = viewer.querySelector('img');
+  root.querySelectorAll('[data-open-photo]').forEach((button) => button.addEventListener('click', () => {
+    const photo = state.photos.find(({ id }) => id === button.dataset.openPhoto);
+    preview.src = photo.src;
+    preview.alt = photo.caption || t('Фото из дневника');
+    viewer.showModal();
+  }));
+  viewer.addEventListener('close', () => preview.removeAttribute('src'));
 }
 
 function bindPlan(root, state, save, refresh, message) {

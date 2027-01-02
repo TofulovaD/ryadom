@@ -60,10 +60,6 @@
   height: 13px;
   flex: none;
   border: 1px solid #8e7d9d;
-  border-radius: 50%;
-}
-
-.diary-choice > input[type="checkbox"] + span::before {
   border-radius: 4px;
 }
 
@@ -88,4 +84,15 @@
   .diary-choice:hover > span {
     border-color: var(--purple);
   }
+}
+
+.diary-choice-hint {
+  color: var(--muted);
+  font-size: .88rem;
+}
+
+.diary-task-date {
+  display: block;
+  color: var(--muted);
+  font-size: .83rem;
 }

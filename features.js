@@ -1,5 +1,6 @@
 import { dayNumber, escapeHTML as escapeHtml, todayISO as localDateKey } from './core.mjs';
 import { getLanguage, getLocale } from './i18n.mjs';
+import { downloadReminder, readReminders, reminderFields } from './reminders.mjs';
 
 const moods = {
   calm: 'Спокойно',
@@ -19,6 +20,20 @@ const symptoms = {
   swelling: 'Отёчность',
   'appetite-change': 'Изменение аппетита',
   'sleep-problems': 'Проблемы со сном',
+  vomiting: 'Рвота',
+  dizziness: 'Головокружение',
+  bloating: 'Вздутие',
+  constipation: 'Запор',
+  diarrhea: 'Диарея',
+  'breast-tenderness': 'Чувствительность груди',
+  'frequent-urination': 'Частое мочеиспускание',
+  'leg-cramps': 'Судороги в ногах',
+  'pelvic-discomfort': 'Дискомфорт в области таза',
+  'nasal-congestion': 'Заложенность носа',
+  'sensitive-smell': 'Чувствительность к запахам',
+  'food-cravings': 'Тяга к определённым продуктам',
+  'skin-itching': 'Зуд кожи',
+  'dry-mouth': 'Сухость во рту',
   unknown: 'Не знаю',
   other: 'Другое',
 };
@@ -59,7 +74,7 @@ const translations = {
   'Новая запись': ['New entry', 'Новий запис'],
   'Дата': ['Date', 'Дата'],
   'Настроение': ['Mood', 'Настрій'],
-  'Не указывать': ['Skip mood', 'Не вказувати'],
+  'Можно выбрать несколько вариантов': ['Choose as many as you like', 'Можна обрати кілька варіантів'],
   'Другое настроение (необязательно)': ['Other mood (optional)', 'Інший настрій (необов’язково)'],
   'Другие симптомы (необязательно)': ['Other symptoms (optional)', 'Інші симптоми (необов’язково)'],
   'Самочувствие': ['Symptoms', 'Самопочуття'],
@@ -100,7 +115,6 @@ const translations = {
     'If your baby is moving less than usual, has stopped moving, or their movement pattern has changed, contact your clinician or maternity unit right away. Do not wait to finish counting.',
     'Якщо малюк рухається рідше, ніж зазвичай, перестав рухатися або характер рухів змінився, одразу зв’яжіться з лікарем або пологовим відділенням. Не чекайте завершення підрахунку.',
   ],
-  'Источник · NHS': ['Source · NHS', 'Джерело · NHS'],
   'История шевелений': ['Movement history', 'Історія рухів'],
   'Движений: {count} · Время: {time}': ['Movements: {count} · Time: {time}', 'Рухів: {count} · Час: {time}'],
   'Удалить сеанс подсчёта': ['Delete counting session', 'Видалити сеанс підрахунку'],
@@ -139,6 +153,22 @@ const translations = {
   'Введите название дела.': ['Enter a name for the task.', 'Введіть назву справи.'],
   'Название дела': ['Task name', 'Назва справи'],
   'Сохранить': ['Save', 'Зберегти'],
+  'Срок (необязательно)': ['Due date (optional)', 'Строк (необов’язково)'],
+  'В календарь': ['Add to calendar', 'До календаря'],
+  'Рвота': ['Vomiting', 'Блювання'],
+  'Головокружение': ['Dizziness', 'Запаморочення'],
+  'Вздутие': ['Bloating', 'Здуття'],
+  'Запор': ['Constipation', 'Закреп'],
+  'Диарея': ['Diarrhoea', 'Діарея'],
+  'Чувствительность груди': ['Breast tenderness', 'Чутливість грудей'],
+  'Частое мочеиспускание': ['Frequent urination', 'Часте сечовипускання'],
+  'Судороги в ногах': ['Leg cramps', 'Судоми в ногах'],
+  'Дискомфорт в области таза': ['Pelvic discomfort', 'Дискомфорт у ділянці таза'],
+  'Заложенность носа': ['Blocked nose', 'Закладеність носа'],
+  'Чувствительность к запахам': ['Sensitivity to smells', 'Чутливість до запахів'],
+  'Тяга к определённым продуктам': ['Food cravings', 'Потяг до певних продуктів'],
+  'Зуд кожи': ['Itchy skin', 'Свербіж шкіри'],
+  'Сухость во рту': ['Dry mouth', 'Сухість у роті'],
 };
 
 function ft(source, values = {}) {
@@ -176,7 +206,7 @@ function starterLabel({ id, title }) {
   return undefined;
 }
 
-function checklistTitle(item) {
+export function checklistTitle(item) {
   const label = starterLabel(item);
   return label ? ft(label) : item.title;
 }
@@ -250,21 +280,22 @@ function deleteButton(id, label) {
   return `<button class="feature-btn feature-btn--secondary" type="button" data-delete="${escapeHtml(id)}" aria-label="${ft(label)}">${ft('Удалить')}</button>`;
 }
 
-function advice(message, url) {
+function advice(message) {
   return `<aside class="feature-card feature-advice">
     <p>${ft(message)}</p>
-    <a href="${url}" target="_blank" rel="noopener noreferrer">${ft('Источник · NHS')}</a>
   </aside>`;
 }
 
-function diaryChoices({ name, label, options, otherLabel, multiple = false }) {
-  const choices = Object.entries(options);
-  if (!multiple) choices.unshift(['', 'Не указывать']);
+function entryMoods(entry) {
+  return entry.moods ?? (entry.mood ? [entry.mood] : []);
+}
+
+function diaryChoices({ name, label, options, otherLabel }) {
   return `<fieldset class="diary-choices">
     <legend>${ft(label)}</legend>
     <div class="diary-choices-list">
-      ${choices.map(([id, title]) => `<label class="diary-choice">
-        <input type="${multiple ? 'checkbox' : 'radio'}" name="${name}" value="${id}"${id ? '' : ' checked'}>
+      ${Object.entries(options).map(([id, title]) => `<label class="diary-choice">
+        <input type="checkbox" name="${name}" value="${id}">
         <span>${ft(title)}</span>
       </label>`).join('')}
     </div>
@@ -287,8 +318,9 @@ function diaryPage({ diary }) {
       <label class="feature-field">${ft('Дата')}
         <input type="date" name="date" value="${today}" max="${today}" required>
       </label>
-      ${diaryChoices({ name: 'mood', label: 'Настроение', options: moods, otherLabel: 'Другое настроение (необязательно)' })}
-      ${diaryChoices({ name: 'symptoms', label: 'Самочувствие', options: symptoms, otherLabel: 'Другие симптомы (необязательно)', multiple: true })}
+      <p class="diary-choice-hint">${ft('Можно выбрать несколько вариантов')}</p>
+      ${diaryChoices({ name: 'moods', label: 'Настроение', options: moods, otherLabel: 'Другое настроение (необязательно)' })}
+      ${diaryChoices({ name: 'symptoms', label: 'Самочувствие', options: symptoms, otherLabel: 'Другие симптомы (необязательно)' })}
       <label class="feature-field">${ft('Вес, кг')}
         <input type="number" name="weight" inputmode="decimal" min="0.01" step="0.01" placeholder="${ft('Например, 64,5')}">
       </label>
@@ -304,7 +336,7 @@ function diaryPage({ diary }) {
     ${history('Записи', entries.map((entry) => `
       <li class="feature-item">
         <strong>${date.format(dateValue(entry.date))}</strong>
-        ${entry.mood ? `<p>${ft('Настроение')}: ${escapeHtml(optionLabel(moods, entry.mood))}</p>` : ''}
+        ${entryMoods(entry).length ? `<p>${ft('Настроение')}: ${entryMoods(entry).map((mood) => escapeHtml(optionLabel(moods, mood))).join(' · ')}</p>` : ''}
         ${entry.symptoms.length ? `<p>${entry.symptoms.map((symptom) => escapeHtml(optionLabel(symptoms, symptom))).join(' · ')}</p>` : ''}
         ${entry.weight === null ? '' : `<p>${ft('Вес: {weight} кг', { weight: weight.format(entry.weight) })}</p>`}
         ${entry.note ? `<p class="feature-note">${escapeHtml(entry.note)}</p>` : ''}
@@ -434,7 +466,6 @@ function kicksPage({ kickSession, kickHistory }) {
     </section>
     ${advice(
       'Если малыш шевелится реже обычного, перестал шевелиться или характер движений изменился, сразу свяжитесь с врачом или роддомом. Не ждите окончания подсчёта.',
-      'https://www.nhs.uk/pregnancy/keeping-well/your-babys-movements/',
     )}
     ${history('История шевелений', kickHistory.map((session) => `
       <li class="feature-item">
@@ -456,7 +487,6 @@ function contractionsPage({ contractionStart, contractionHistory }) {
     </section>
     ${advice(
       'Если думаете, что начались роды, свяжитесь с врачом или роддомом.',
-      'https://www.nhs.uk/pregnancy/labour-and-birth/signs-that-labour-has-begun/',
     )}
     ${history('История схваток', contractionHistory.map((record, index) => {
       const previous = contractionHistory[index + 1];
@@ -473,18 +503,23 @@ function contractionsPage({ contractionStart, contractionHistory }) {
 
 function checklistPage({ checklist }) {
   const done = checklist.filter((item) => item.done).length;
+  const sorted = [...checklist].sort((a, b) => (a.date || '9999-99-99').localeCompare(b.date || '9999-99-99'));
+  const { date } = localeFormats();
   return page('Список дел', 'Подготовьте всё нужное к встрече с малышом.', `
     <section class="feature-card">
       <h2>${ft('Подготовка')}</h2>
       <p class="feature-copy" aria-live="polite" data-progress>${ft('Готово {done} из {total}', { done, total: checklist.length })}</p>
       <progress class="feature-progress" aria-label="${ft('Выполнено дел')}" max="${checklist.length || 1}" value="${done}"></progress>
-      <ul class="feature-list feature-checklist">${checklist.map((item) => `
+      <ul class="feature-list feature-checklist">${sorted.map((item) => `
         <li class="feature-item feature-row">
           <label class="feature-check">
             <input type="checkbox" data-check="${escapeHtml(item.id)}" ${item.done ? 'checked' : ''}>
-            <span>${escapeHtml(checklistTitle(item))}</span>
+            <span>${escapeHtml(checklistTitle(item))}
+              ${item.date ? `<time class="diary-task-date" datetime="${escapeHtml(item.date)}">${date.format(dateValue(item.date))}</time>` : ''}
+            </span>
           </label>
           <div class="feature-row">
+            ${item.date ? `<button class="feature-btn feature-btn--secondary" type="button" data-task-calendar="${escapeHtml(item.id)}">${ft('В календарь')}</button>` : ''}
             <button class="feature-btn feature-btn--secondary" type="button" data-edit="${escapeHtml(item.id)}" aria-label="${ft('Изменить дело')}">${ft('Изменить')}</button>
             ${deleteButton(item.id, 'Удалить дело')}
           </div>
@@ -494,6 +529,10 @@ function checklistPage({ checklist }) {
           <span data-checklist-label>${ft('Новое дело')}</span>
           <input type="text" name="title" maxlength="150" placeholder="${ft('Например, выбрать коляску')}" required>
         </label>
+        <label class="feature-field">${ft('Срок (необязательно)')}
+          <input type="date" name="date">
+        </label>
+        <div data-task-reminders hidden>${reminderFields([])}</div>
         <div class="feature-row">
           <button class="feature-btn" type="submit">${ft('Добавить')}</button>
           <button class="feature-btn feature-btn--secondary" type="button" data-checklist-cancel hidden>${ft('Отмена')}</button>
@@ -520,27 +559,22 @@ function bindDiary(root, state, persist) {
   const feedback = form.querySelector('[data-diary-feedback]');
   const cancel = form.querySelector('[data-diary-cancel]');
   const title = form.querySelector('[data-diary-title]');
-  const moodOther = fields.namedItem('moodOther');
-  const symptomsOther = fields.namedItem('symptomsOther');
-  const moodChoices = [...form.querySelectorAll('[name="mood"]')];
-  const symptomChoices = [...form.querySelectorAll('[name="symptoms"]')];
-  const showOtherFields = () => {
-    moodOther.parentElement.hidden = fields.namedItem('mood').value !== 'other';
-    symptomsOther.parentElement.hidden = !symptomChoices.some((choice) => choice.value === 'other' && choice.checked);
-  };
-  form.addEventListener('change', showOtherFields);
+  const moodChoices = bindDiaryChoices(form, 'moods', moods);
+  const symptomChoices = bindDiaryChoices(form, 'symptoms', symptoms);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const data = new FormData(form);
     const id = data.get('entryId');
     const existing = state.diary.find((entry) => entry.id === id);
+    const selectedMoods = moodChoices.read(data);
     const entry = {
       id: existing?.id ?? newId(),
       createdAt: existing?.createdAt ?? Date.now(),
       date: data.get('date'),
-      mood: encodeOption(data.get('mood'), moodOther.value),
-      symptoms: data.getAll('symptoms').map((symptom) => encodeOption(symptom, symptomsOther.value)),
+      mood: selectedMoods[0] ?? '',
+      moods: selectedMoods,
+      symptoms: symptomChoices.read(data),
       weight: data.get('weight') ? fields.namedItem('weight').valueAsNumber : null,
       note: data.get('note').trim(),
     };
@@ -562,7 +596,8 @@ function bindDiary(root, state, persist) {
     title.textContent = ft('Новая запись');
     cancel.hidden = true;
     feedback.hidden = true;
-    showOtherFields();
+    moodChoices.restore([]);
+    symptomChoices.restore([]);
   });
 
   for (const button of root.querySelectorAll('[data-edit]')) {
@@ -570,24 +605,34 @@ function bindDiary(root, state, persist) {
       const entry = state.diary.find((item) => item.id === button.dataset.edit);
       fields.namedItem('entryId').value = entry.id;
       fields.namedItem('date').value = entry.date;
-      const selectedMood = optionId(moods, entry.mood);
-      fields.namedItem('mood').value = moodChoices.some((choice) => choice.value === selectedMood) ? selectedMood : '';
-      moodOther.value = otherText(entry.mood);
+      moodChoices.restore(entryMoods(entry));
       fields.namedItem('weight').value = entry.weight ?? '';
       fields.namedItem('note').value = entry.note;
-      const selectedSymptoms = entry.symptoms.map((symptom) => optionId(symptoms, symptom));
-      for (const checkbox of symptomChoices) {
-        checkbox.checked = selectedSymptoms.includes(checkbox.value);
-      }
-      symptomsOther.value = otherText(entry.symptoms.find((symptom) => symptom.startsWith(otherPrefix)) ?? '');
+      symptomChoices.restore(entry.symptoms);
       title.textContent = ft('Изменить запись');
       cancel.hidden = false;
       feedback.hidden = true;
-      showOtherFields();
       fields.namedItem('date').focus({ preventScroll: true });
       form.scrollIntoView({ block: 'start' });
     });
   }
+}
+
+function bindDiaryChoices(form, name, options) {
+  const choices = [...form.querySelectorAll(`[name="${name}"]`)];
+  const other = choices.find((choice) => choice.value === 'other');
+  const custom = form.elements.namedItem(name + 'Other');
+  const toggle = () => { custom.parentElement.hidden = !other.checked; };
+  other.addEventListener('change', toggle);
+  return {
+    read: data => data.getAll(name).map(value => encodeOption(value, custom.value)),
+    restore(values) {
+      const selected = values.map(value => optionId(options, value));
+      for (const choice of choices) choice.checked = selected.includes(choice.value);
+      custom.value = otherText(values.find(value => value.startsWith(otherPrefix)) ?? '');
+      toggle();
+    },
+  };
 }
 
 function bindKicks(root, state, save, persist) {
@@ -622,11 +667,15 @@ function bindContractions(root, state, persist) {
 function bindChecklist(root, state, save, persist) {
   const form = root.querySelector('[data-checklist]');
   const field = form.elements.namedItem('title');
+  const date = form.elements.namedItem('date');
+  const reminderOptions = form.querySelector('[data-task-reminders]');
   const label = form.querySelector('[data-checklist-label]');
   const submit = form.querySelector('[type="submit"]');
   const cancel = form.querySelector('[data-checklist-cancel]');
   let editingItem;
 
+  const showReminderOptions = () => { reminderOptions.hidden = !date.value; };
+  date.addEventListener('change', showReminderOptions);
   field.addEventListener('input', () => field.setCustomValidity(''));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -636,19 +685,23 @@ function bindChecklist(root, state, save, persist) {
       field.reportValidity();
       return;
     }
+    const timing = { date: date.value, reminders: date.value ? readReminders(form) : [] };
     if (!editingItem) {
-      state.checklist.push({ id: newId(), title, done: false });
+      state.checklist.push({ id: newId(), title, done: false, ...timing });
     } else if (title !== checklistTitle(editingItem)) {
       if (starterLabel(editingItem)) editingItem.id = newId();
       editingItem.title = title;
     }
+    if (editingItem) Object.assign(editingItem, timing);
     persist();
   });
 
   cancel.addEventListener('click', () => {
     editingItem = undefined;
-    field.value = '';
+    form.reset();
     field.setCustomValidity('');
+    reminderOptions.innerHTML = reminderFields([]);
+    showReminderOptions();
     label.textContent = ft('Новое дело');
     submit.textContent = ft('Добавить');
     cancel.hidden = true;
@@ -658,11 +711,29 @@ function bindChecklist(root, state, save, persist) {
     button.addEventListener('click', () => {
       editingItem = state.checklist.find((item) => item.id === button.dataset.edit);
       field.value = checklistTitle(editingItem);
+      date.value = editingItem.date || '';
+      reminderOptions.innerHTML = reminderFields(editingItem.reminders ?? []);
+      showReminderOptions();
       field.setCustomValidity('');
       label.textContent = ft('Название дела');
       submit.textContent = ft('Сохранить');
       cancel.hidden = false;
       field.focus();
+      form.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  for (const button of root.querySelectorAll('[data-task-calendar]')) {
+    button.addEventListener('click', () => {
+      const item = state.checklist.find((entry) => entry.id === button.dataset.taskCalendar);
+      downloadReminder({
+        title: checklistTitle(item),
+        date: item.date,
+        time: '09:00',
+        notes: '',
+        id: 'checklist-' + item.id,
+        reminders: item.reminders ?? [],
+      });
     });
   }
 

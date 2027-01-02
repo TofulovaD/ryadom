@@ -6,12 +6,9 @@ import { escapeHTML as esc } from './core.mjs';
 import { early } from './early.mjs';
 import { middle } from './middle.mjs';
 import { late } from './late.mjs';
+import { getGuidance } from './guidance.mjs';
 
 const weeklyStories = { ...early, ...middle, ...late };
-
-function source(url, label) {
-  return url ? `<a class="source" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t(label)} ↗</a>` : '';
-}
 
 function measurement(label, value) {
   return `<div><dt>${t(label)}</dt><dd>${esc(value)}</dd></div>`;
@@ -29,7 +26,6 @@ function weekStory(week, mother) {
     ${sections.map(([label, text], index) => `<section class="${index === sections.length - 1 ? 'mother' : 'baby-change'}">
       <h2>${t(label)}</h2><p>${esc(text)}</p>
     </section>`).join('')}
-    <div class="development-sources">${source(story?.source, 'Развитие малыша')}${source(story?.movementSource, 'Шевеления')}${source(mother.source, 'Самочувствие')}</div>
   </div>`;
 }
 
@@ -40,7 +36,7 @@ export function babyCard(number, summary = '') {
   const mother = getMother(number, language);
   const length = growth.length || (milestone?.week === number ? milestone.length : '');
   const comparison = milestone?.week === number
-    ? `<div class="fruit-caption"><span aria-hidden="true">${milestone.emoji}</span> ${esc(milestone.comparison)}</div>`
+    ? `<div class="fruit-caption"><img src="./food/${number}.webp" width="56" height="56" alt=""><span><small>${t('Размер примерно как')}</small>${esc(milestone.comparison)}</span></div>`
     : '';
   const image = number >= 3
     ? `<figure class="baby-art">${babyButton(number)}<figcaption>${t('Иллюстрация без масштаба')}</figcaption></figure>`
@@ -50,12 +46,14 @@ export function babyCard(number, summary = '') {
     ${measurement('Длина', length || t('Пока нет данных'))}
     ${measurement('Вес', growth.weight)}
   </dl>` : '';
-  const sources = [
-    source(growth.lengthSource || milestone?.source, 'Длина'),
-    number >= 3 ? source(growth.source, 'Вес') : '',
-  ].join('');
-  const tip = milestone?.week === number
-    ? `<div class="development-tip"><strong>${t('Совет на этот срок')}</strong><p>${esc(milestone.tip)}</p>${source(milestone.tipSource, 'Совет')}</div>` : '';
+  const guidance = getGuidance(number, language);
+  const tip = `<details><summary>${t('Совет на этот срок')}</summary>
+    <h3>${t('Что бывает на этом сроке')}</h3><p>${esc(guidance.typical)}</p>
+    <h3>${t('Выделения')}</h3><p>${esc(guidance.discharge)}</p>
+    <h3>${t('Когда обращаться за помощью')}</h3><p>${esc(guidance.attention)}</p>
+    ${milestone?.week === number ? '<p>' + esc(milestone.tip) + '</p>' : ''}
+    </details>
+    <details><summary>${t('Совет для папы')}</summary><p>${esc(guidance.dad)}</p></details>`;
   if (summary) {
     return `<section class="development nest">
       <div class="nest-head">${summary}</div>
@@ -66,7 +64,7 @@ export function babyCard(number, summary = '') {
     </section>
     <div class="insights">
       <details class="mother" open><summary>${t('Что происходит с мамой')}</summary><p>${esc(mother.text)}</p></details>
-      ${tip ? `<details><summary>${t('Совет на этот срок')}</summary><p>${esc(milestone.tip)}</p>${source(milestone.tipSource, 'Совет')}</details>` : ''}
+      ${tip}
     </div>`;
   }
   return `<section class="panel development baby-card">
@@ -74,8 +72,7 @@ export function babyCard(number, summary = '') {
       <span class="overline">${t('Неделя {week} · ориентировочно', {week:number})}</span>
       ${early}${comparison}${measures}
     </div></div>
-    <div class="development-sources">${sources}</div>
-    ${weekStory(number, mother)}${tip}
+    ${weekStory(number, mother)}<div class="insights">${tip}</div>
   </section>`;
 }
 
