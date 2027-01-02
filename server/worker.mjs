@@ -47,7 +47,7 @@ export class Device {
     const payload = await buildPushPayload({data:{at},options:{ttl:3600,urgency:'high'}}, subscription, {
       subject:origin + '/ryadom/', publicKey:this.env.PUBLIC_KEY, privateKey:this.env.PRIVATE_KEY
     });
-    const result = await fetch(subscription.endpoint, {...payload,redirect:'error',signal:AbortSignal.timeout(10000)});
+    const result = await fetch(subscription.endpoint, {...payload,redirect:'manual',signal:AbortSignal.timeout(10000)});
     return result.status;
   }
 
