@@ -96,3 +96,37 @@
   color: var(--muted);
   font-size: .83rem;
 }
+
+.diary-intimacy .feature-field {
+  margin-block: 12px;
+}
+
+.diary-intimacy input[type="date"] {
+  min-width: 0;
+  min-height: 44px;
+  width: min(100%, 16rem);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbf8fc;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.diary-intimacy [data-intimacy-history]:empty {
+  display: none;
+}
+
+.diary-intimacy-event {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.diary-choice > input:disabled + span {
+  opacity: .5;
+  cursor: default;
+}

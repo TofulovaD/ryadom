@@ -41,6 +41,8 @@ const iconPaths = {
 };
 const icon = name => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' + iconPaths[name] + '</svg>';
 const markers = { sex:'Секс', protected:'С защитой', unprotected:'Без защиты', orgasm:'Оргазм', sleep:'Сон', walk:'Прогулка' };
+const calendarMarks = ['sleep', 'walk'];
+const hasCalendarMarks = marks => marks?.some(key => calendarMarks.includes(key));
 const baseState = () => ({ profile: null, appointments: [], dailyMarks:{}, ...createFeatureState(), ...createExtraState() });
 let albumReady = false;
 const extraTabs = ['album', 'birthplan', 'bag'];
@@ -149,7 +151,7 @@ function calendar() {
   const marks = state.dailyMarks[selectedDate] || [];
   const today = todayISO();
   const grid = calendarMonth(month).map(date => {
-    const marked = datesWithEvents.has(date) || state.profile?.dueDate === date || state.dailyMarks[date]?.length;
+    const marked = datesWithEvents.has(date) || state.profile?.dueDate === date || hasCalendarMarks(state.dailyMarks[date]);
     return '<button type="button" class="day' + (date.startsWith(month) ? '' : ' outside') + (date === today ? ' current' : '') + '" data-date="' + date + '" aria-pressed="' + (date === selectedDate) + '" aria-label="' + formatDate(date) + (marked ? t(', есть событие') : '') + '">' + Number(date.slice(-2)) + (marked ? '<i></i>' : '') + '</button>';
   }).join('');
   const events = appointments.map(item => `<li class="event"><div><strong>${esc(item.title)}</strong>
@@ -161,7 +163,7 @@ function calendar() {
     '<div class="calendar-layout"><section class="panel calendar"><div class="calendar-head"><button type="button" class="icon-button" data-month="-1" aria-label="' + t('Предыдущий месяц') + '">' + icon('back') + '</button><h2>' + formatDate(month + '-01', { month: 'long', year: 'numeric' }) + '</h2><button type="button" class="icon-button" data-month="1" aria-label="' + t('Следующий месяц') + '">' + icon('next') + '</button></div><div class="calendar-grid">' + dayLabels.map(day => '<span>' + day + '</span>').join('') + grid + '</div><button type="button" class="text-btn" id="go-today">' + t('К сегодняшнему дню') + '</button></section>' +
     '<section class="panel event-panel"><h2>' + formatDate(selectedDate, { day: 'numeric', month: 'long' }) + '</h2>' +
     (state.profile?.dueDate === selectedDate ? '<p class="tag">' + t('Предполагаемая дата родов') + '</p>' : '') +
-    `<div class="daily-marks"><h3>${t('Отметки за день')}</h3>${Object.entries(markers).map(([key,label]) => `<button type="button" data-mark="${key}" aria-pressed="${marks.includes(key)}">${t(label)}</button>`).join('')}</div>
+    `<div class="daily-marks"><h3>${t('Отметки за день')}</h3>${calendarMarks.map(key => `<button type="button" data-mark="${key}" aria-pressed="${marks.includes(key)}">${t(markers[key])}</button>`).join('')}</div>
     ${tasks.map(task => `<label class="feature-check"><input type="checkbox" data-task="${esc(task.id)}" ${task.done?'checked':''}>${esc(checklistTitle(task))}</label>`).join('')}
     <a class="text-btn" href="#checklist">${t('Список дел')}</a>` +
     (events ? '<ul class="event-list">' + events + '</ul>' : tasks.length ? '' : '<p class="muted">' + t('На этот день записей нет.') + '</p>') +
@@ -235,19 +237,14 @@ function bindCalendar() {
     const key = button.dataset.mark;
     if (marks.has(key)) {
       marks.delete(key);
-      if (key === 'sex') {
-        marks.delete('protected');
-        marks.delete('unprotected');
-      }
     } else {
       marks.add(key);
-      if (key === 'protected' || key === 'unprotected') marks.add('sex');
     }
     if (marks.size) state.dailyMarks[selectedDate] = [...marks];
     else delete state.dailyMarks[selectedDate];
     buttons.forEach(item => item.setAttribute('aria-pressed', marks.has(item.dataset.mark)));
     const day = main.querySelector('.day[aria-pressed=true]');
-    const marked = marks.size || scheduledEntries().some(item => item.date === selectedDate) || state.profile?.dueDate === selectedDate;
+    const marked = hasCalendarMarks([...marks]) || scheduledEntries().some(item => item.date === selectedDate) || state.profile?.dueDate === selectedDate;
     if (marked && !day.querySelector('i')) day.append(document.createElement('i'));
     if (!marked) day.querySelector('i')?.remove();
     save();

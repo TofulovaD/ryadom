@@ -44,8 +44,21 @@ const essentials = [
   ['going-home-bag', 'Собрать сумку на выписку'],
   ['baby-sleep-space', 'Подготовить место для сна малыша'],
 ];
+const intimacyChoices = {
+  sex: ['💗', 'Секс'],
+  protected: ['🛡️', 'С защитой'],
+  unprotected: ['❤️‍🔥', 'Без защиты'],
+  orgasm: ['✨', 'Оргазм'],
+};
 
 const translations = {
+  'Интимная жизнь': ['Intimacy', 'Інтимне життя'],
+  'Выберите дату и отметьте то, что хотите записать.': ['Choose a date and mark what you want to log.', 'Оберіть дату й позначте те, що хочете записати.'],
+  'Записи об интимной жизни': ['Intimacy history', 'Записи про інтимне життя'],
+  'Секс': ['Sex', 'Секс'],
+  'С защитой': ['Protected', 'Із захистом'],
+  'Без защиты': ['Unprotected', 'Без захисту'],
+  'Оргазм': ['Orgasm', 'Оргазм'],
   'Спокойно': ['Calm', 'Спокійно'],
   'Радостно': ['Happy', 'Радісно'],
   'Тревожно': ['Anxious', 'Тривожно'],
@@ -306,12 +319,44 @@ function diaryChoices({ name, label, options, otherLabel }) {
   </fieldset>`;
 }
 
-function diaryPage({ diary }) {
+function intimacyLabel([emoji, label]) {
+  return `<span aria-hidden="true">${emoji}</span> ${ft(label)}`;
+}
+
+function intimacyHistory(dailyMarks) {
+  return Object.entries(dailyMarks)
+    .filter(([, values]) => values.some(key => Object.hasOwn(intimacyChoices, key)))
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([day, values]) => `<li class="diary-intimacy-event">
+      <button class="feature-btn feature-btn--secondary" type="button" data-intimacy-edit="${escapeHtml(day)}">${localeFormats().date.format(dateValue(day))}</button>
+      <span>${Object.entries(intimacyChoices).filter(([key]) => values.includes(key)).map(([, label]) => intimacyLabel(label)).join(' · ')}</span>
+    </li>`).join('');
+}
+
+function intimacyPage(day, dailyMarks) {
+  return `<section class="feature-card diary-intimacy" data-intimacy>
+    <h2>${ft('Интимная жизнь')}</h2>
+    <p class="feature-copy">${ft('Выберите дату и отметьте то, что хотите записать.')}</p>
+    <label class="feature-field">${ft('Дата')}
+      <input type="date" name="intimacyDate" value="${day}">
+    </label>
+    <div class="diary-choices-list" role="group" aria-label="${ft('Интимная жизнь')}">
+      ${Object.entries(intimacyChoices).map(([key, label]) => `<label class="diary-choice">
+        <input type="checkbox" data-intimacy-mark="${key}">
+        <span>${intimacyLabel(label)}</span>
+      </label>`).join('')}
+    </div>
+    <ul class="feature-list" aria-label="${ft('Записи об интимной жизни')}" data-intimacy-history>${intimacyHistory(dailyMarks)}</ul>
+  </section>`;
+}
+
+function diaryPage({ diary, dailyMarks = {} }) {
   const today = localDateKey();
   const { date, weight } = localeFormats();
   const entries = [...diary].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   return page('Дневник', 'Записывайте, как проходит беременность, чтобы вернуться к этим заметкам позже.', `
     <a class="feature-btn feature-btn--secondary" href="#weight">${ft('График веса')}</a>
+    ${intimacyPage(today, dailyMarks)}
     <form class="feature-card feature-form" data-diary>
       <h2 data-diary-title>${ft('Новая запись')}</h2>
       <input type="hidden" name="entryId">
@@ -635,6 +680,54 @@ function bindDiaryChoices(form, name, options) {
   };
 }
 
+function bindIntimacy(root, state, save) {
+  const dailyMarks = state.dailyMarks ??= {};
+  const section = root.querySelector('[data-intimacy]');
+  const date = section.querySelector('[name="intimacyDate"]');
+  const historyList = section.querySelector('[data-intimacy-history]');
+  const choices = [...section.querySelectorAll('[data-intimacy-mark]')];
+  const marksForDay = () => dailyMarks[date.value] ?? [];
+  function showDay() {
+    const marks = marksForDay();
+    const validDate = date.value && date.validity.valid;
+    for (const choice of choices) {
+      choice.disabled = !validDate;
+      choice.checked = marks.includes(choice.dataset.intimacyMark);
+    }
+  }
+  showDay();
+  date.addEventListener('change', showDay);
+  historyList.addEventListener('click', event => {
+    const button = event.target.closest('[data-intimacy-edit]');
+    if (!button) return;
+    date.value = button.dataset.intimacyEdit;
+    showDay();
+    date.focus({ preventScroll: true });
+    section.scrollIntoView({ block: 'nearest' });
+  });
+  for (const choice of choices) {
+    choice.addEventListener('change', () => {
+      const key = choice.dataset.intimacyMark;
+      const marks = new Set(marksForDay());
+      if (choice.checked) {
+        marks.add(key);
+        if (key === 'protected' || key === 'unprotected') marks.add('sex');
+      } else {
+        marks.delete(key);
+        if (key === 'sex') {
+          marks.delete('protected');
+          marks.delete('unprotected');
+        }
+      }
+      if (marks.size) dailyMarks[date.value] = [...marks];
+      else delete dailyMarks[date.value];
+      save();
+      showDay();
+      historyList.innerHTML = intimacyHistory(dailyMarks);
+    });
+  }
+}
+
 function bindKicks(root, state, save, persist) {
   root.querySelector('[data-kick-start]')?.addEventListener('click', () => {
     state.kickSession = { startedAt: Date.now(), count: 0 };
@@ -760,6 +853,7 @@ export function bindFeature(tab, root, state, save, refresh) {
   switch (tab) {
     case 'diary':
       bindDiary(root, state, persist);
+      bindIntimacy(root, state, save);
       break;
     case 'weight': {
       const canvas = root.querySelector('[data-weight-chart]');
