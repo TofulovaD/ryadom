@@ -20,7 +20,7 @@ export function plan(entries, now = Date.now()) {
     for (const offset of new Set(entry.reminders)) {
       const at = reminderTime(start,offset);
       if (at <= now) continue;
-      (events[at] ??= []).push({text:entry.title + ' · ' + entry.date + ' ' + time, date:entry.date});
+      (events[at] ??= []).push({title:entry.title, time, date:entry.date});
     }
   }
   return events;
