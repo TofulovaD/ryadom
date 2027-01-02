@@ -121,11 +121,17 @@ main:focus { outline: none; }
 .calendar-head h2 { font-size: clamp(1.16rem, 2.4vw, 1.55rem); }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-bottom: 10px; text-align: center; }
 .calendar-grid > span { color: var(--muted); font-size: .79rem; padding: 2px 0; }
-.day { display: grid; position: relative; place-items: center; min-height: 43px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink); }
+.day { display: grid; grid-template-rows: 21px auto; place-items: start center; position: relative; min-height: 49px; padding: 4px 0; min-width: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink); }
 .day.outside { color: #6f657a; background: #f8f5f8; }
 .day.current { border-color: #b19ac9; }
 .day:hover, .day[aria-pressed=true] { background: var(--lavender); color: var(--purple); }
-.day i { position: absolute; bottom: 4px; background: var(--purple); width: 5px; height: 5px; border-radius: 50%; }
+.day-icons { display:flex; flex-wrap:wrap; justify-content:center; width:100%; min-width:0; font-size:15px; line-height:1.28; }
+.day-icons span { display:grid; place-items:center; min-width:0; }
+.day-icons span:not(:only-child) { font-size:12px; }
+.day-icons.compact span { font-size:10px; }
+.day-summary { display:flex; gap:6px; flex-wrap:wrap; margin:12px 0; }
+.day-summary span { padding:7px 10px; border-radius:14px; font-size:.86rem; background:#fff1eb; overflow-wrap:anywhere; }
+.day i { position: absolute; top: 4px; right: 2px; background: var(--purple); width: 5px; height: 5px; border-radius: 50%; }
 .muted, .feature-empty { color: var(--muted); font-size: .9rem; }
 .tag { display: inline-block; padding: 4px 8px; border-radius: 6px; color: var(--purple); background: var(--lavender); font-size: .8rem; }
 .event-list, .feature-list, .feature-checklist { list-style: none; padding: 0; margin: 10px 0 0; }
@@ -194,14 +200,14 @@ dialog.portrait[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto
 .extra-photo-open { display:block; width:100%; padding:0; border:0; background:none; }
 .extra-photo-viewer img { display:block; max-width:100%; max-height:70dvh; object-fit:contain; }
 .extra-photo-grid { padding:0; list-style:none; }
-.daily-marks { margin:14px 0; }
-.daily-marks h3 { margin-bottom:6px; }
+
+
 .reminders { border:0; padding:0; margin:0; min-width:0; }
 .reminders legend { font-weight:650; font-size:.92rem; }
 .reminders label, .form .reminders label, .feature-form .reminders label { display:inline-flex; position:relative; }
 .reminders input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
-.reminders span,.daily-marks button { display:inline-flex; align-items:center; background:#fff7f3; color:var(--ink); border:1px solid var(--line); padding:7px 11px; border-radius:16px; font-size:.84rem; min-height:40px; margin:2px; }
-.reminders input:checked + span,.daily-marks [aria-pressed=true] { background:var(--purple); color:white; }
+.reminders span { display:inline-flex; align-items:center; background:#fff7f3; color:var(--ink); border:1px solid var(--line); padding:7px 11px; border-radius:16px; font-size:.84rem; min-height:40px; margin:2px; }
+.reminders input:checked + span { background:var(--purple); color:white; }
 .reminders input:focus-visible + span { outline:2px solid var(--purple); }
 .reminders p { margin-top:7px; }
 #week-select,#week-options button { background:var(--paper); color:var(--purple); font-weight:650; border:1px solid var(--line); min-height:44px; border-radius:14px; }

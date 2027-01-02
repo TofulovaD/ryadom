@@ -1,6 +1,6 @@
 import { dayNumber, todayISO, addDays, formatDate as localizedDate, dueFromPeriod, pregnancyAt, escapeHTML as esc, calendarMonth, shiftMonth } from './core.mjs';
 import {pushPanel, syncPush} from './push.mjs';
-import { renderFeature, bindFeature, createFeatureState, checklistTitle } from './features.js';
+import { calendarDiary, renderFeature, bindFeature, createFeatureState, checklistTitle } from './features.js';
 import { getWeekNotes } from './weeks.mjs';
 import { downloadReminder, dueAlerts, readReminders, reminderFields, validReminders } from './reminders.mjs';
 import { readPhotoAlbum, migratePhotoAlbum, exportPhotoAlbum, replacePhotoAlbum } from './photos.mjs';
@@ -42,8 +42,6 @@ const iconPaths = {
 };
 const icon = name => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' + iconPaths[name] + '</svg>';
 const markers = { sex:'Секс', protected:'С защитой', unprotected:'Без защиты', orgasm:'Оргазм', sleep:'Сон', walk:'Прогулка' };
-const calendarMarks = ['sleep', 'walk'];
-const hasCalendarMarks = marks => marks?.some(key => calendarMarks.includes(key));
 const baseState = () => ({ profile: null, appointments: [], dailyMarks:{}, ...createFeatureState(), ...createExtraState() });
 let albumReady = false;
 const extraTabs = ['album', 'birthplan', 'bag'];
@@ -150,11 +148,18 @@ function calendar() {
   const appointments = state.appointments.filter(item => item.date === selectedDate).sort(appointmentOrder);
   const datesWithEvents = new Set(scheduledEntries().map(item => item.date));
   const tasks = state.checklist.filter(item => item.date === selectedDate);
-  const marks = state.dailyMarks[selectedDate] || [];
+  const diary = calendarDiary(state);
+  const selected = [...(diary.get(selectedDate)?.values() || [])];
   const today = todayISO();
   const grid = calendarMonth(month).map(date => {
-    const marked = datesWithEvents.has(date) || state.profile?.dueDate === date || hasCalendarMarks(state.dailyMarks[date]);
-    return '<button type="button" class="day' + (date.startsWith(month) ? '' : ' outside') + (date === today ? ' current' : '') + '" data-date="' + date + '" aria-pressed="' + (date === selectedDate) + '" aria-label="' + formatDate(date) + (marked ? t(', есть событие') : '') + '">' + Number(date.slice(-2)) + (marked ? '<i></i>' : '') + '</button>';
+    const marked = datesWithEvents.has(date) || state.profile?.dueDate === date;
+    const items = [...(diary.get(date)?.values() || [])];
+    const label = [formatDate(date) + (marked ? t(', есть событие') : ''), ...items.map(item => item.label)].join(', ');
+    return `<button type="button" class="day${date.startsWith(month) ? '' : ' outside'}${date === today ? ' current' : ''}"
+      data-date="${date}" aria-pressed="${date === selectedDate}" aria-label="${esc(label)}">
+      <span>${Number(date.slice(-2))}</span>${marked ? '<i></i>' : ''}
+      <span class="day-icons${items.length > 2 ? ' compact' : ''}" aria-hidden="true">${items.map(({emoji}) => `<span>${esc(emoji)}</span>`).join('')}</span>
+    </button>`;
   }).join('');
   const events = appointments.map(item => `<li class="event"><div><strong>${esc(item.title)}</strong>
     <span>${esc(item.time || '')}</span><p>${esc(item.notes)}</p>
@@ -165,10 +170,10 @@ function calendar() {
     '<div class="calendar-layout"><section class="panel calendar"><div class="calendar-head"><button type="button" class="icon-button" data-month="-1" aria-label="' + t('Предыдущий месяц') + '">' + icon('back') + '</button><h2>' + formatDate(month + '-01', { month: 'long', year: 'numeric' }) + '</h2><button type="button" class="icon-button" data-month="1" aria-label="' + t('Следующий месяц') + '">' + icon('next') + '</button></div><div class="calendar-grid">' + dayLabels.map(day => '<span>' + day + '</span>').join('') + grid + '</div><button type="button" class="text-btn" id="go-today">' + t('К сегодняшнему дню') + '</button></section>' +
     '<section class="panel event-panel"><h2>' + formatDate(selectedDate, { day: 'numeric', month: 'long' }) + '</h2>' +
     (state.profile?.dueDate === selectedDate ? '<p class="tag">' + t('Предполагаемая дата родов') + '</p>' : '') +
-    `<div class="daily-marks"><h3>${t('Отметки за день')}</h3>${calendarMarks.map(key => `<button type="button" data-mark="${key}" aria-pressed="${marks.includes(key)}">${t(markers[key])}</button>`).join('')}</div>
+    `${selected.length ? `<div class="day-summary">${selected.map(({emoji,label}) => `<span>${esc(emoji)} ${esc(label)}</span>`).join('')}</div>` : ''}
     ${tasks.map(task => `<label class="feature-check"><input type="checkbox" data-task="${esc(task.id)}" ${task.done?'checked':''}>${esc(checklistTitle(task))}</label>`).join('')}
     <a class="text-btn" href="#checklist">${t('Список дел')}</a>` +
-    (events ? '<ul class="event-list">' + events + '</ul>' : tasks.length ? '' : '<p class="muted">' + t('На этот день записей нет.') + '</p>') +
+    (events ? '<ul class="event-list">' + events + '</ul>' : tasks.length || selected.length ? '' : '<p class="muted">' + t('На этот день записей нет.') + '</p>') +
     '<form id="appointment" class="form"><h3>' + t(editing ? 'Изменить запись' : 'Добавить событие') + '</h3><label>' + t('Название') + '<input name="title" placeholder="' + t('Например, приём у врача') + '" required maxlength="100" value="' + esc(editing?.title || '') + '"></label><label>' + t('Время') + '<input name="time" type="time" value="' + esc(editing?.time || '') + '"></label><label>' + t('Заметка') + '<textarea name="notes" rows="2" maxlength="2000">' + esc(editing?.notes || '') + '</textarea></label><div class="form-actions"><button class="button">' + t('Сохранить') + '</button>' +
     (editing ? '<button class="text-btn" id="cancel-event" type="button">' + t('Отмена') + '</button><button class="text-btn danger" id="delete-event" type="button">' + t('Удалить') + '</button>' : '') + '</div></form></section></div>';
 }
@@ -232,24 +237,6 @@ function bindCalendar() {
   });
   main.querySelectorAll('[data-task]').forEach(box => box.onchange = () => {
     state.checklist.find(item => item.id === box.dataset.task).done = box.checked;
-    save();
-  });
-  const marks = new Set(state.dailyMarks[selectedDate]);
-  const buttons = main.querySelectorAll('[data-mark]');
-  buttons.forEach(button => button.onclick = () => {
-    const key = button.dataset.mark;
-    if (marks.has(key)) {
-      marks.delete(key);
-    } else {
-      marks.add(key);
-    }
-    if (marks.size) state.dailyMarks[selectedDate] = [...marks];
-    else delete state.dailyMarks[selectedDate];
-    buttons.forEach(item => item.setAttribute('aria-pressed', marks.has(item.dataset.mark)));
-    const day = main.querySelector('.day[aria-pressed=true]');
-    const marked = hasCalendarMarks([...marks]) || scheduledEntries().some(item => item.date === selectedDate) || state.profile?.dueDate === selectedDate;
-    if (marked && !day.querySelector('i')) day.append(document.createElement('i'));
-    if (!marked) day.querySelector('i')?.remove();
     save();
   });
   const changeDate = date => {

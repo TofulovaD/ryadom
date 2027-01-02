@@ -207,6 +207,32 @@ function optionLabel(options, value) {
   return typeof label === 'string' ? ft(label) : value;
 }
 
+const symptomEmoji = {
+  nausea:'🤢', fatigue:'😴', heartburn:'🔥', headache:'🤕', backache:'😣', swelling:'💧',
+  'appetite-change':'🍽️', 'sleep-problems':'🌙', vomiting:'🤮', dizziness:'😵‍💫', bloating:'🎈',
+  constipation:'🪨', diarrhea:'🚽', 'breast-tenderness':'🩷', 'frequent-urination':'🚻',
+  'leg-cramps':'🦵', 'pelvic-discomfort':'😖', 'nasal-congestion':'🤧', 'sensitive-smell':'👃',
+  'food-cravings':'🍓', 'skin-itching':'🖐️', 'dry-mouth':'🥤', unknown:'❔', other:'📝'
+};
+
+export function calendarDiary({dailyMarks, diary}) {
+  const days = new Map();
+  function add(date, key, emoji, label) {
+    if (!days.has(date)) days.set(date, new Map());
+    days.get(date).set(key, {emoji, label});
+  }
+  for (const [date, marks] of Object.entries(dailyMarks)) {
+    if (marks.some(key => Object.hasOwn(intimacyChoices,key))) add(date,'sex','💗',ft('Интимная жизнь'));
+  }
+  for (const {date, symptoms: values} of diary) {
+    for (const value of values) {
+      const key = optionId(symptoms,value);
+      add(date,key,symptomEmoji[key] || '📝',optionLabel(symptoms,value));
+    }
+  }
+  return days;
+}
+
 function starterLabel({ id, title }) {
   const preset = essentials[id];
   if (preset && (title === preset[0] || title === preset[1])) return preset[1];

@@ -30,7 +30,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.feature-form .diary-choice > input {
+:is(.feature-form, .diary-intimacy) .diary-choice > input {
   position: absolute;
   width: 1px;
   height: 1px;
