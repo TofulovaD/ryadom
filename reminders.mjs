@@ -20,7 +20,7 @@ export function reminderFields(selected = []) {
   const index = {ru:1, en:2, uk:3}[getLanguage()];
   return `<fieldset class="reminders"><legend>${t('Напоминания')}</legend>
     ${offsets.map(option => `<label><input type="checkbox" name="reminders" value="${option[0]}" ${selected.includes(option[0]) ? 'checked' : ''}><span>${option[index]}</span></label>`).join('')}
-    <p class="muted">${t('Без времени — в 09:00. Для уведомлений вне приложения после сохранения добавьте запись в Календарь iPhone.')}</p>
+    <p class="muted">${t('Без времени — в 09:00.')} <a href="#settings">${t('Настройки уведомлений')}</a></p>
   </fieldset>`;
 }
 
@@ -76,17 +76,19 @@ export function downloadReminder(entry) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
+export function reminderTime(start, minutes) {
+  if (minutes % 1440) return start - minutes * 60000;
+  const local = new Date(start);
+  return local.setDate(local.getDate() - minutes / 1440);
+}
+
 export function dueAlerts(entries, now = Date.now()) {
   const alerts = [];
   for (const entry of entries) {
     if (!entry.date || entry.done || !entry.reminders?.length) continue;
     const time = entry.time || '09:00';
     const start = new Date(entry.date + 'T' + time).getTime();
-    const due = entry.reminders.filter(minutes => {
-      if (minutes % 1440) return start - minutes * 60000 <= now;
-      const local = new Date(start);
-      return local.setDate(local.getDate() - minutes / 1440) <= now;
-    });
+    const due = entry.reminders.filter(minutes => reminderTime(start,minutes) <= now);
     if (!due.length || now >= start + 60000) continue;
     const key = [entry.id, entry.date, time, Math.min(...due)].join('/');
     alerts.push({key, text:entry.title + ' · ' + entry.date + ' ' + time});

@@ -1,5 +1,5 @@
 // Increase the revision whenever a precached file changes.
-const revision = 7;
+const revision = 8;
 const scope = new URL(self.registration.scope);
 const cachePrefix = `ryadom:${scope.pathname}:`;
 const cacheName = `${cachePrefix}${revision}`;
@@ -21,6 +21,47 @@ const assets = new Set([
   "./guidance.mjs",
   "./photos.mjs",
   "./reminders.mjs",
+  "./push.mjs",
+  "./ultrasound/3.webp",
+  "./ultrasound/4.webp",
+  "./ultrasound/5.webp",
+  "./ultrasound/6.webp",
+  "./ultrasound/7.webp",
+  "./ultrasound/8.webp",
+  "./ultrasound/9.webp",
+  "./ultrasound/10.webp",
+  "./ultrasound/11.webp",
+  "./ultrasound/12.webp",
+  "./ultrasound/13.webp",
+  "./ultrasound/14.webp",
+  "./ultrasound/15.webp",
+  "./ultrasound/16.webp",
+  "./ultrasound/17.webp",
+  "./ultrasound/18.webp",
+  "./ultrasound/19.webp",
+  "./ultrasound/20.webp",
+  "./ultrasound/21.webp",
+  "./ultrasound/22.webp",
+  "./ultrasound/23.webp",
+  "./ultrasound/24.webp",
+  "./ultrasound/25.webp",
+  "./ultrasound/26.webp",
+  "./ultrasound/27.webp",
+  "./ultrasound/28.webp",
+  "./ultrasound/29.webp",
+  "./ultrasound/30.webp",
+  "./ultrasound/31.webp",
+  "./ultrasound/32.webp",
+  "./ultrasound/33.webp",
+  "./ultrasound/34.webp",
+  "./ultrasound/35.webp",
+  "./ultrasound/36.webp",
+  "./ultrasound/37.webp",
+  "./ultrasound/38.webp",
+  "./ultrasound/39.webp",
+  "./ultrasound/40.webp",
+  "./ultrasound/41.webp",
+  "./ultrasound/42.webp",
   "./early.mjs",
   "./middle.mjs",
   "./late.mjs",
@@ -143,5 +184,33 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     return await cache.match(assetUrl) ?? fetch(request);
+  })());
+});
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    const {at} = event.data.json();
+    const cache = await caches.open('ryadom-notifications');
+    const saved = await cache.match(new URL('./notification-data',scope));
+    const {events,lang} = saved ? await saved.json() : {events:{},lang:'ru'};
+    const items = events[at] || [];
+    const label = (ru,en,uk) => ({ru,en,uk})[lang];
+    const body = at ? items.map(item => item.text).join('\n') || label('Проверьте расписание','Check your schedule','Перевірте розклад') :
+      label('Уведомления работают 💗','Notifications are working 💗','Сповіщення працюють 💗');
+    const hash = !at ? '#settings' : items.length ? '#calendar/' + items[0].date : '#calendar';
+    await self.registration.showNotification(lang === 'en' ? 'Ryadom' : 'Рядом',{
+      body,icon:new URL('./icons/icon-192.png',scope).href,tag:'reminder-'+at,data:{hash}
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const target = new URL(event.notification.data.hash,scope);
+    const windows = await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const client = windows.find(item => item.url.startsWith(scope.href));
+    if (!client) return self.clients.openWindow(target.href);
+    await client.focus();
+    client.postMessage({type:'reminder',hash:target.hash});
   })());
 });

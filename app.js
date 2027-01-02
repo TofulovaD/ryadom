@@ -1,4 +1,5 @@
 import { dayNumber, todayISO, addDays, formatDate as localizedDate, dueFromPeriod, pregnancyAt, escapeHTML as esc, calendarMonth, shiftMonth } from './core.mjs';
+import {pushPanel, syncPush} from './push.mjs';
 import { renderFeature, bindFeature, createFeatureState, checklistTitle } from './features.js';
 import { getWeekNotes } from './weeks.mjs';
 import { downloadReminder, dueAlerts, readReminders, reminderFields, validReminders } from './reminders.mjs';
@@ -74,6 +75,7 @@ function save(data = state) {
   try {
     const stored = albumReady ? {...data, photos:undefined} : data;
     localStorage.setItem(storageKey, JSON.stringify(stored));
+    if (data === state) syncPush(scheduledEntries);
     return true;
   } catch {
     message('Не удалось сохранить данные. Сделайте резервную копию в настройках.');
@@ -193,6 +195,7 @@ function settings() {
   const method = profile?.method || 'due';
   return pageTitle(t('Настройки'), t('Срок беременности и ваши данные.')) + `
     <div class="settings-grid">
+      <section id="push-settings" class="panel">${pushPanel()}</section>
       <section class="panel">
         <h2>${t('Моя беременность')}</h2><button class="text-btn" type="button" id="replay">${t('Пройти знакомство заново')}</button>
         <form id="profile" class="form">
@@ -392,6 +395,7 @@ async function replaceJournal(next, confirmation) {
     if (!save(next)) return;
     next.photos = await replacePhotoAlbum(next.photos);
     state = next;
+    syncPush(scheduledEntries);
     week = null;
     editAppointmentId = null;
     render();
@@ -462,12 +466,20 @@ function showInstall() {
 
 function applyLanguage(code) {
   const saved = setLanguage(code);
+  syncPush(scheduledEntries);
   status.hidden = true;
   render();
   if (!saved) message('Не удалось сохранить выбор языка.');
 }
 
 function render() {
+  const reminder = location.hash.match(/^#calendar\/(\d{4}-\d{2}-\d{2})$/);
+  if (reminder) {
+    selectedDate = reminder[1];
+    month = selectedDate.slice(0,7);
+    editAppointmentId = null;
+    history.replaceState(null, '', '#calendar');
+  }
   featureCleanup?.();
   featureCleanup = undefined;
   const tab = currentTab();
@@ -488,7 +500,13 @@ function render() {
   const extra = extraTabs.includes(tab);
   const back = ['diary', 'weight'].includes(tab) ? '' : '<a class="back-link" href="#tools">' + t('← Инструменты') + '</a>';
   main.innerHTML = views[tab] ? views[tab]() : back + (extra ? renderExtra(tab, state) : renderFeature(tab, state));
-  if (tab === 'settings') bindSettings();
+  if (tab === 'settings') {
+    bindSettings();
+    main.querySelector('#push-settings').onclick = event => {
+      const action = event.target.closest('[data-push]')?.dataset.push;
+      if (action) syncPush(scheduledEntries,action);
+    };
+  }
   else if (tab === 'calendar') bindCalendar();
   else if (tab === 'weeks') {
     const selector = main.querySelector('#week-select');
@@ -562,8 +580,18 @@ async function start() {
   else checkAlerts();
   setInterval(checkAlerts, 20000);
   document.addEventListener('visibilitychange', checkAlerts);
+  syncPush(scheduledEntries);
+  window.addEventListener('online', () => syncPush(scheduledEntries));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncPush(scheduledEntries);
+  });
 }
 start();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => message('Офлайн-режим пока недоступен.'));
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', event => {
+    if (event.data?.type === 'reminder') location.hash = event.data.hash;
+  });
 }

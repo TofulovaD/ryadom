@@ -34,7 +34,8 @@ export function setLanguage(code) {
 
 const translations = {
   'Напоминания': ['Reminders', 'Нагадування'],
-  'Без времени — в 09:00. Для уведомлений вне приложения после сохранения добавьте запись в Календарь iPhone.': ['Defaults to 09:00. For alerts outside the app, add the saved entry to iPhone Calendar.', 'Без часу — о 09:00. Для сповіщень поза застосунком додайте збережений запис до Календаря iPhone.'],
+  'Без времени — в 09:00.': ['Defaults to 09:00.', 'Без часу — о 09:00.'],
+  'Настройки уведомлений': ['Notification settings', 'Налаштування сповіщень'],
   'В Календарь iPhone': ['Add to iPhone Calendar', 'До Календаря iPhone'],
   'Отметки за день': ['Daily log', 'Позначки за день'],
   'Секс': ['Sex', 'Секс'],
@@ -103,9 +104,6 @@ const translations = {
   'Что происходит с мамой': ['How you may feel', 'Що відбувається з мамою'],
   'Иллюстрация развития на сроке {week} нед.': ['Development illustration at {week} weeks', 'Ілюстрація розвитку на терміні {week} тиж.'],
   'Иллюстрация без масштаба': ['Illustration, not to scale', 'Ілюстрація без масштабу'],
-  'Рассмотреть ближе': ['View larger', 'Роздивитися ближче'],
-  'Увеличить': ['Zoom in', 'Збільшити'],
-  'Уменьшить': ['Zoom out', 'Зменшити'],
   'Пока нет данных': ['Not available yet', 'Поки немає даних'],
   'Срок отсчитывают от первого дня последних месячных. Первые две недели обычно приходятся на время до зачатия.': ['Pregnancy is dated from the first day of your last period. The first two weeks usually come before conception.', 'Термін відраховують від першого дня останньої менструації. Перші два тижні зазвичай передують зачаттю.'],
   'Неделя {week} · ориентировочно': ['Week {week} · estimated', 'Тиждень {week} · орієнтовно'],

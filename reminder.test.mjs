@@ -22,3 +22,13 @@ test('daily alerts preserve wall time and skip completed or expired events', () 
   assert.notEqual(first[0].key,alerts('2027-03-28T08:00')[0].key);
   assert.equal(alerts('2027-03-28T09:01').length,0);
 });
+import {plan} from './push.mjs';
+
+test('groups simultaneous reminders, skips completed tasks and omits notes', () => {
+  const start = new Date(event.date+'T09:00').getTime();
+  const events = plan([event,{...event,done:true},{...event,title:'Task',notes:'private',reminders:[0]}],start-1000);
+  assert.deepEqual(Object.keys(events),[String(start)]);
+  assert.equal(events[start].length,2);
+  assert.ok(!JSON.stringify(events).includes('private'));
+  assert.deepEqual(plan([event],start),{});
+});
