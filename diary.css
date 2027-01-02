@@ -101,6 +101,37 @@
   margin-block: 12px;
 }
 
+.diary-intimacy-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  gap: 8px;
+}
+
+.diary-intimacy .diary-intimacy-option {
+  position: relative;
+  width: 100%;
+  min-height: 74px;
+  padding: 10px 24px 10px 11px;
+  border-radius: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.diary-intimacy .diary-intimacy-option::before {
+  position: absolute;
+  top: 10px;
+  right: 9px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+
+.diary-intimacy-option svg {
+  width: 25px;
+  height: 25px;
+  color: var(--purple);
+}
+
 .diary-intimacy input[type="date"] {
   min-width: 0;
   min-height: 44px;
@@ -120,10 +151,60 @@
 .diary-intimacy-event {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   gap: 8px 12px;
   align-items: center;
-  padding-block: 10px;
+  padding-block: 7px 12px;
   border-top: 1px solid var(--line);
+}
+
+.diary-intimacy-event time {
+  font-weight: 650;
+}
+
+.diary-intimacy-actions,
+.diary-intimacy-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.diary-intimacy-actions button {
+  min-height: 44px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--purple);
+  font-size: .85rem;
+  font-weight: 650;
+}
+
+.diary-intimacy-actions button:hover {
+  background: var(--lavender);
+}
+
+.diary-intimacy-badges {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diary-intimacy-badges li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  background: var(--lavender);
+  color: var(--purple);
+  font-size: .82rem;
+}
+
+.diary-intimacy-badges svg {
+  width: 15px;
+  height: 15px;
 }
 
 .diary-choice > input:disabled + span {
