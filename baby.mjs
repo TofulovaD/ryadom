@@ -9,58 +9,19 @@ import { late } from './late.mjs';
 import { getGuidance } from './guidance.mjs';
 
 const weeklyStories = { ...early, ...middle, ...late };
-const styleKey = 'ryadom-baby-illustration';
-const artText = {
-  ru: ['Вид иллюстрации', 'Цветная', 'Стиль УЗИ', 'Иллюстрация в стиле УЗИ · без масштаба', 'Открыть иллюстрацию'],
-  en: ['Illustration style', 'Colour', 'Ultrasound style', 'Ultrasound-style illustration · not to scale', 'Open illustration'],
-  uk: ['Вигляд ілюстрації', 'Кольорова', 'Стиль УЗД', 'Ілюстрація в стилі УЗД · без масштабу', 'Відкрити ілюстрацію'],
+const openLabels = {
+  ru: 'Открыть иллюстрацию',
+  en: 'Open illustration',
+  uk: 'Відкрити ілюстрацію',
 };
-let imageStyle = 'colour';
-try {
-  if (globalThis.localStorage?.getItem(styleKey) === 'ultrasound') imageStyle = 'ultrasound';
-} catch {
-  // The style remains available for the current session.
-}
 
 function sourceFor(week) {
-  return `./${imageStyle === 'ultrasound' ? 'ultrasound' : 'baby'}/${week}.webp`;
-}
-
-function caption() {
-  return imageStyle === 'ultrasound' ? artText[getLanguage()][3] : t('Иллюстрация без масштаба');
+  return `./baby/${week}.webp`;
 }
 
 function imageAlt(week) {
-  return imageStyle === 'ultrasound'
-    ? `${artText[getLanguage()][2]} · ${t('Неделя {week}', {week})}`
-    : t('Иллюстрация развития на сроке {week} нед.', {week});
+  return t('Иллюстрация развития на сроке {week} нед.', {week});
 }
-
-function stylePicker() {
-  const [label, colour, ultrasound] = artText[getLanguage()];
-  return `<select class="baby-style" data-baby-style aria-label="${label}">
-    <option value="colour"${imageStyle === 'colour' ? ' selected' : ''}>${colour}</option>
-    <option value="ultrasound"${imageStyle === 'ultrasound' ? ' selected' : ''}>${ultrasound}</option>
-  </select>`;
-}
-
-function showIllustration(image, week) {
-  image.dataset.babyImage = week;
-  image.dataset.artStyle = imageStyle;
-  image.alt = imageAlt(week);
-  image.src = sourceFor(week);
-  const button = image.closest('.baby-open');
-  if (button) button.setAttribute('aria-label', `${artText[getLanguage()][4]} · ${image.alt}`);
-}
-
-globalThis.document?.addEventListener('change', ({target}) => {
-  if (!target.matches('[data-baby-style]')) return;
-  imageStyle = target.value;
-  try { localStorage.setItem(styleKey, imageStyle); } catch { /* Keep the session choice. */ }
-  document.querySelectorAll('[data-baby-style]').forEach((picker) => { picker.value = imageStyle; });
-  document.querySelectorAll('[data-baby-image]').forEach((image) => showIllustration(image, image.dataset.babyImage));
-  document.querySelectorAll('[data-baby-caption]').forEach((node) => { node.textContent = caption(); });
-});
 
 function measurement(label, value) {
   return `<div><dt>${t(label)}</dt><dd>${esc(value)}</dd></div>`;
@@ -91,7 +52,7 @@ export function babyCard(number, summary = '') {
     ? `<div class="fruit-caption"><img src="./food/${number}.webp" width="56" height="56" alt=""><span><small>${t('Размер примерно как')}</small>${esc(milestone.comparison)}</span></div>`
     : '';
   const image = number >= 3
-    ? `<figure class="baby-art">${babyButton(number)}<figcaption data-baby-caption>${caption()}</figcaption>${stylePicker()}</figure>`
+    ? `<figure class="baby-art">${babyButton(number)}<figcaption>${t('Иллюстрация без масштаба')}</figcaption></figure>`
     : '';
   const early = number < 3 ? `<p>${t('Срок отсчитывают от первого дня последних месячных. Первые две недели обычно приходятся на время до зачатия.')}</p>` : '';
   const measures = number >= 3 ? `<dl class="baby-stats comparison">
@@ -130,8 +91,8 @@ export function babyCard(number, summary = '') {
 
 export function babyButton(week) {
   const alt = imageAlt(week);
-  return `<button class="baby-open" data-stage="${week}" type="button" aria-haspopup="dialog" aria-label="${artText[getLanguage()][4]} · ${alt}">
-    <img width="400" height="400" data-baby-image="${week}" data-art-style="${imageStyle}" src="${sourceFor(week)}" alt="${alt}"></button>`;
+  return `<button class="baby-open" data-stage="${week}" type="button" aria-haspopup="dialog" aria-label="${openLabels[getLanguage()]} · ${alt}">
+    <img width="400" height="400" src="${sourceFor(week)}" alt="${alt}"></button>`;
 }
 
 export function openPortrait(button) {
@@ -141,7 +102,6 @@ export function openPortrait(button) {
   dialog.setAttribute('aria-label', t('Развитие малыша'));
   dialog.innerHTML = `<header><strong>${t('Развитие малыша')}</strong><button class="icon-button" autofocus aria-label="${t('Закрыть')}">×</button></header>
     <div class="portrait-scroll">
-    <div class="portrait-style">${stylePicker()}<p data-baby-caption>${caption()}</p></div>
     <div class="portrait-frame"><img draggable="false" alt=""></div>
     <div class="stage-bar">
       <button class="icon-button" aria-label="${t('Предыдущая неделя')}">‹</button>
@@ -187,7 +147,8 @@ export function openPortrait(button) {
     const language = getLanguage();
     const growth = getGrowth(week, language);
     const length = growth.length || getMilestone(week, language)?.length;
-    showIllustration(image, week);
+    image.alt = imageAlt(week);
+    image.src = sourceFor(week);
     dialog.querySelector('.stage-bar strong').textContent = t('Неделя {week}', {week});
     dialog.querySelector('.stage-bar small').textContent = [length?.split(' · ')[0], week >= 8 ? growth.weight : ''].filter(Boolean).join(' · ') || t('Иллюстрация без масштаба');
     story.innerHTML = weekStory(week, getMother(week, language));
@@ -200,13 +161,13 @@ export function openPortrait(button) {
   next.onclick = () => showWeek(week+1);
   slider.oninput = () => showWeek(slider.valueAsNumber);
   dialog.onkeydown = event => {
-    if (event.target === slider || event.target.matches('select') || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+    if (event.target === slider || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
     event.preventDefault();
     showWeek(week + (event.key === 'ArrowLeft' ? -1 : 1));
   };
   let start;
   scroll.addEventListener('touchstart', event => {
-    const control = event.target.closest('input,button,select,a');
+    const control = event.target.closest('input,button,a');
     start = !control && event.touches.length === 1 ? event.touches[0] : null;
   }, {passive:true});
   scroll.addEventListener('touchcancel', () => { start = null; });

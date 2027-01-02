@@ -157,11 +157,6 @@ textarea { resize: vertical; }
 .baby-art figcaption { margin-top: 5px; color: var(--muted); font-size: .73rem; }
 .baby-open { display: block; width: 100%; padding: 0; border: 0; border-radius: 50%; background: transparent; }
 .baby-open img { display: block; width: 100%; height: auto; border-radius: 50%; }
-.baby-style { max-width: 100%; min-height: 44px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); color: var(--ink); font-size: 1rem; }
-.baby-art .baby-style { margin-top: 5px; }
-.baby-open img[data-art-style="ultrasound"] { border-radius: 15px; mix-blend-mode: normal; }
-.portrait-style { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 10px; margin-bottom: 8px; }
-.portrait-style p { color: var(--muted); font-size: .79rem; }
 body:has(dialog[open]) { overflow: hidden; }
 dialog.portrait { width: min(96vw, 550px); max-width: none; max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding: 10px 14px; overflow:hidden; }
 dialog.portrait[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
